@@ -28,7 +28,7 @@ public static class PopupMenu
             var active = i >= 3 && i < lines.Count - 1 && first + i - 3 == selected;
             frame[top + i] = Slice(frame[top + i], 0, left)
                 .Append(new TerminalSpan(lines[i], active ? ConsoleColor.Black : ConsoleColor.White,
-                    active ? ConsoleColor.Cyan : ConsoleColor.DarkBlue))
+                    active ? ConsoleColor.Gray : ConsoleColor.DarkBlue))
                 .Concat(Slice(frame[top + i], left + boxWidth, width - left - boxWidth)).ToArray();
         }
     }

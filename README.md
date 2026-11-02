@@ -44,12 +44,12 @@ Bei Ausführung über das SDK Optionen hinter `--` übergeben, beispielsweise `d
 
 ## Bedienung
 
-Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der **untersten Terminalzeile**. Status und Suche erscheinen direkt darüber. Die Leiste passt sich der Fensterbreite an; beim Suchen zeigt sie die verfügbaren Eingabeaktionen.
+Die dunkelblaue Funktionstastenleiste steht wie bei Midnight Commander fest in der **untersten Terminalzeile**. Die Kopfzeile zeigt links Name und Version, mittig LIVE/PAUSE sowie rechts die aktuelle Quelle vor dem rechtsbündigen Paketzähler. Interface-Linien sind grau, Spaltenüberschriften weiß. Die Leiste passt sich der Fensterbreite an; beim Suchen zeigt sie die verfügbaren Eingabeaktionen.
 
 - `F1`: Hilfe mit allen Tasten und Startoptionen ein-/ausblenden.
 - `F2` oder `P`: Anzeige pausieren/fortsetzen; Empfang und Protokollierung laufen weiter.
 - `F3`: Quellenauswahl als Popup über der Protokollansicht öffnen. IP-Adresse, Hostname und Nachrichtenanzahl bleiben enthalten. Mit Hoch/Runter oder Bild auf/Bild ab einen Absender wählen, mit Enter anwenden, mit Escape abbrechen. „Alle Quellen“ zeigt wieder alle Absender an.
-- `F7` oder `/`: Textfilter eingeben, Enter anwenden, Escape abbrechen.
+- `F7` oder `/`: Suchfeld zwischen Kopfzeile und Tabellenüberschriften öffnen. Graue horizontale Linien begrenzen es oben und unten. Enter wendet den Filter an, Escape verwirft die Eingabe. Bei aktivem Filter bleibt das Suchfeld sichtbar; eine leere bestätigte Suche entfernt den Filter und blendet das Feld aus.
 - `F4` oder `S`: Popup zur Auswahl der Logstufe öffnen. Hoch/Runter wählt, Enter übernimmt, Escape verwirft die Änderung. Angezeigt werden die gewählte Stufe und dringendere Meldungen; unbekannte Schweregrade bleiben sichtbar.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
@@ -101,7 +101,7 @@ $udp.Dispose()
 
 ## Entwicklung und Builds
 
-Die oberste Terminalzeile und die Kommandozeilenhilfe zeigen `KubLog v.1.0.0`. Die Version wird ausschließlich in `KubLog.csproj` gepflegt. Nachfolgende Änderungen erhöhen die letzte Stelle einmal pro Änderung: `v.1.0.0`, `v.1.0.1`, …, `v.1.0.100`, danach `v.1.1.0`. Das Hilfsskript `./Bump-Version.ps1` führt den nächsten Schritt aus (`-WhatIf` zeigt ihn nur an). Builds und CI-Läufe erhöhen die Version nicht selbstständig.
+Die oberste Terminalzeile und die Kommandozeilenhilfe zeigen die aktuelle Version als `KubLog v.<Major>.<Minor>.<Patch>`. Die Version wird ausschließlich in `KubLog.csproj` gepflegt. Nachfolgende Änderungen erhöhen die letzte Stelle einmal pro Änderung: `v.1.0.0`, `v.1.0.1`, …, `v.1.0.100`, danach `v.1.1.0`. Das Hilfsskript `./Bump-Version.ps1` führt den nächsten Schritt aus (`-WhatIf` zeigt ihn nur an). Builds und CI-Läufe erhöhen die Version nicht selbstständig.
 
 In der Tabellenansicht sind die Spalten durch zusammenhängende senkrechte Linien getrennt. Die Linien laufen auch durch leere Tabellenzeilen; eine waagerechte Linie trennt die Überschriften von den Daten.
 

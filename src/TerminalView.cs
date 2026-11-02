@@ -96,18 +96,25 @@ public sealed class TerminalView(Options options)
         var matching = sourceSnapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
             Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
         table.Update(sourceSnapshot, width);
-        var logStart = table.Active ? 4 : 2;
+        var searchVisible = editing || filter.Length > 0;
+        var headerRow = searchVisible ? 4 : 2;
+        var logStart = headerRow + (table.Active ? 2 : 0);
         var pageRows = Math.Max(0, height - logStart - 2);
         viewport.Update(matching, pageRows, width);
         var rows = new List<(string Text, ConsoleColor Color)>
         {
-            ($" KubLog {AppVersion.Current} | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
-            ($" Quelle: {sources.SelectedSource ?? "Alle"} | Filter: {(filter.Length == 0 ? "*" : filter)} | {Syslog.Severities[maxSeverity]}+", ConsoleColor.Gray)
+            (TerminalStyle.Header(width, AppVersion.Current, paused, sources.SelectedSource, count), ConsoleColor.White),
+            (new string('─', width), ConsoleColor.Gray)
         };
+        if (searchVisible)
+        {
+            rows.Add(($" Suche: {(editing ? draft + "_" : filter)}", ConsoleColor.White));
+            rows.Add((new string('─', width), ConsoleColor.Gray));
+        }
         if (table.Active && !help)
         {
-            rows.Add((table.HeaderLine(), ConsoleColor.Cyan));
-            rows.Add((table.RuleLine(), ConsoleColor.DarkCyan));
+            rows.Add((table.HeaderLine(), ConsoleColor.White));
+            rows.Add((table.RuleLine(), ConsoleColor.Gray));
         }
         if (help)
         {
@@ -135,7 +142,7 @@ public sealed class TerminalView(Options options)
         var bodyHeight = Math.Max(0, height - 2);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add((table.Active && !help ? table.EmptyLine() : "", ConsoleColor.Gray));
-        rows.Add((editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
+        rows.Add(($" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {Syslog.Severities[maxSeverity]}+ | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
         var frame = new TerminalSpan[height][];
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
@@ -143,8 +150,8 @@ public sealed class TerminalView(Options options)
             var selected = isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex;
             var background = selected ? ConsoleColor.Gray : ConsoleColor.Black;
             var foreground = selected ? ConsoleColor.Black : rows[y].Color;
-            var isHeader = !help && table.Active && y == 2;
-            var isTable = !help && table.Active && y >= 2 && y < height - 2;
+            var isHeader = !help && table.Active && y == headerRow;
+            var isTable = !help && table.Active && y >= headerRow && y < height - 2;
             var text = Fit(rows[y].Text, width, isTable ? table.Offset : isLog ? viewport.HorizontalOffset : 0);
             frame[y] = [new TerminalSpan(text, foreground, background)];
             if (isHeader)
@@ -156,7 +163,7 @@ public sealed class TerminalView(Options options)
                     // Compose the selected header before writing, with no unselected pass.
                     frame[y] = [
                         new TerminalSpan(Fit(text, column), foreground, background),
-                        new TerminalSpan(Fit(table.SelectedName, length), ConsoleColor.Black, ConsoleColor.Cyan),
+                        new TerminalSpan(Fit(table.SelectedName, length), ConsoleColor.White, ConsoleColor.DarkBlue),
                         new TerminalSpan(Fit(text, width - column - length, column + length), foreground, background)
                     ];
                 }
@@ -175,6 +182,7 @@ public sealed class TerminalView(Options options)
             PopupMenu.Overlay(frame, width, "Logstufe", "Gewaehlte Stufe und dringender; RAW bleibt sichtbar",
                 Syslog.Severities.Select((name, level) => $" {level}  {name,-8} {(level == 7 ? "Alle Logstufen" : "und dringender")}").ToArray(),
                 severity.Cursor, Math.Max(0, severity.Cursor - PopupMenu.VisibleRows(height) + 1), 60);
+        for (var y = 0; y < frame.Length; y++) frame[y] = TerminalStyle.GrayLines(frame[y]);
         screen.Present(frame, width);
         renderedRevision = currentRevision;
         lastWidth = width;
@@ -197,7 +205,7 @@ public sealed class TerminalView(Options options)
             spans.Add(new TerminalSpan(Fit(actions[i].Key, keyWidth), ConsoleColor.White, ConsoleColor.Black));
             var labelWidth = cellWidth - keyWidth;
             var label = actions[i].Label.Length + 1 <= labelWidth ? actions[i].Label : actions[i].Short;
-            spans.Add(new TerminalSpan(Fit(" " + label, labelWidth), ConsoleColor.Black, ConsoleColor.Cyan));
+            spans.Add(new TerminalSpan(Fit(" " + label, labelWidth), ConsoleColor.White, ConsoleColor.DarkBlue));
         }
         return spans.ToArray();
     }

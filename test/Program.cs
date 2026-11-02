@@ -6,6 +6,24 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Header centers live state and right-aligns source and packet count", () => Check(() => {
+        var header = TerminalStyle.Header(100, "v.1.0.1", false, "192.0.2.10", 1234);
+        Equal(100, header.Length); Equal(true, header.StartsWith("KubLog v.1.0.1"));
+        Equal((100 - 4) / 2, header.IndexOf("LIVE", StringComparison.Ordinal));
+        Equal(true, header.EndsWith("Pakete: 1234"));
+        Equal(true, header.IndexOf("Quelle: 192.0.2.10", StringComparison.Ordinal) < header.IndexOf("Pakete:", StringComparison.Ordinal));
+        Equal(false, header.Contains("UDP"));
+        Equal((100 - 5) / 2, TerminalStyle.Header(100, "v.1.0.1", true, null, 0).IndexOf("PAUSE", StringComparison.Ordinal));
+        foreach (var width in new[] { 1, 10, 40, 79 }) Equal(width, TerminalStyle.Header(width, "v.1.0.1", false, "2001:db8::1", 10).Length);
+    })),
+    ("Interface lines are gray independently of row and popup colors", () => Check(() => {
+        var spans = TerminalStyle.GrayLines([new("Label │ value", ConsoleColor.Green, ConsoleColor.Black),
+            new("├───┤", ConsoleColor.White, ConsoleColor.DarkBlue)]);
+        Equal("Label │ value├───┤", string.Concat(spans.Select(span => span.Text)));
+        foreach (var span in spans)
+            if (span.Text.Any(character => character is '│' or '─' or '├' or '┤')) Equal(ConsoleColor.Gray, span.Foreground);
+        Equal(ConsoleColor.Green, spans[0].Foreground);
+    })),
     ("Severity popup applies with Enter and cancels without changing the filter", () => Check(() => {
         var picker = new SeverityPicker();
         picker.Open(); picker.Handle(ConsoleKey.UpArrow);
@@ -28,7 +46,7 @@ var tests = new (string Name, Func<Task> Run)[]
         var text = string.Join('\n', frame.Select(row => string.Concat(row.Select(span => span.Text))));
         Equal(true, text.Contains("192.0.2.10  router-a  30"));
         Equal(true, text.Contains("192.0.2.20  router-b  12"));
-        Equal(true, frame.SelectMany(row => row).Any(span => span.Background == ConsoleColor.Cyan && span.Text.Contains("router-a")));
+        Equal(true, frame.SelectMany(row => row).Any(span => span.Background == ConsoleColor.Gray && span.Text.Contains("router-a")));
         foreach (var row in frame) Equal(79, row.Sum(span => span.Text.Length));
     })),
     ("Column rules align through header, data and blank rows", () => Check(() => {
