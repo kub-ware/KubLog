@@ -6,6 +6,36 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Source selection filters by sender IP and can return to all sources", () => Check(() => {
+        var first = Parse("<14>log_id=\"1\"") with { Source = "192.0.2.1", Hostname = "router-a" };
+        var second = Parse("<14>action=\"deny\"") with { Source = "192.0.2.2", Hostname = "router-a" };
+        var sources = new SourcePicker();
+        sources.Observe(first); sources.Observe(second); sources.Observe(first);
+        Equal(3, sources.Choices().Length); Equal(3L, sources.Choices()[0].Count);
+        Equal(2L, sources.Choices()[1].Count);
+        sources.Open(); sources.Handle(ConsoleKey.DownArrow); sources.Handle(ConsoleKey.Enter);
+        Equal("192.0.2.1", sources.SelectedSource);
+        Equal(true, sources.Matches(first)); Equal(false, sources.Matches(second));
+        var table = new FieldTable();
+        table.Update(new[] { first, second }.Where(sources.Matches).ToArray(), 80);
+        Equal(true, table.Headers.Contains("log_id")); Equal(false, table.Headers.Contains("action"));
+        sources.Open(); sources.Handle(ConsoleKey.Home); sources.Handle(ConsoleKey.Enter);
+        Equal(null, sources.SelectedSource); Equal(true, sources.Matches(second));
+    })),
+    ("Source picker cancellation, paging and live discovery preserve selection", () => Check(() => {
+        var sources = new SourcePicker();
+        for (var i = 1; i <= 20; i++) sources.Observe(Parse("<14>test") with { Source = $"192.0.2.{i}" });
+        sources.Open(); sources.Resize(5); sources.Handle(ConsoleKey.PageDown);
+        Equal(5, sources.Cursor); Equal(1, sources.FirstRow);
+        sources.Handle(ConsoleKey.Enter); Equal("192.0.2.5", sources.SelectedSource);
+        sources.Open(); sources.Handle(ConsoleKey.DownArrow);
+        sources.Observe(Parse("<14>new source") with { Source = "2001:db8::1" });
+        Equal(6, sources.Cursor);
+        sources.Handle(ConsoleKey.Escape); Equal("192.0.2.5", sources.SelectedSource);
+        sources.Open(); Equal(5, sources.Cursor);
+        sources.Handle(ConsoleKey.End); sources.Handle(ConsoleKey.Enter);
+        Equal("2001:db8::1", sources.SelectedSource);
+    })),
     ("Structured fields: empty values, spaces, quotes and unquoted values", () => Check(() => {
         var fields = MessageFields.Parse("prefix log_id=\"\" action=\"allow\" msg=\"hello world\" path=\"C:\\\\logs\" quote=\"say \\\"yes\\\"\" count=42");
         Equal("", fields["log_id"]); Equal("allow", fields["action"]);

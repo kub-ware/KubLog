@@ -15,6 +15,7 @@ public sealed class TerminalView(Options options)
     private SyslogEntry[] frozen = [];
     private readonly LogViewport viewport = new();
     private readonly FieldTable table = new();
+    private readonly SourcePicker sources = new();
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
 
@@ -23,6 +24,7 @@ public sealed class TerminalView(Options options)
         lock (gate)
         {
             total++;
+            sources.Observe(entry);
             entries.Enqueue(entry);
             if (entries.Count > 2000) entries.Dequeue();
             Interlocked.Increment(ref revision);
@@ -34,6 +36,11 @@ public sealed class TerminalView(Options options)
         Interlocked.Increment(ref revision);
         if (key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control)) return false;
         if (key.Key == ConsoleKey.F10) return false;
+        if (sources.IsOpen)
+        {
+            if (sources.Handle(key.Key)) viewport.Reset();
+            return true;
+        }
         if (key.Key == ConsoleKey.F1) { help = !help; return true; }
         if (editing)
         {
@@ -54,6 +61,7 @@ public sealed class TerminalView(Options options)
             case ConsoleKey.PageUp: if (!help) viewport.Page(-1); break;
             case ConsoleKey.PageDown: if (!help) viewport.Page(1); break;
             case ConsoleKey.Q: return false;
+            case ConsoleKey.F3: sources.Open(); help = false; break;
             case ConsoleKey.F2:
             case ConsoleKey.P:
                 lock (gate) { paused = !paused; if (paused) frozen = entries.ToArray(); }
@@ -77,22 +85,31 @@ public sealed class TerminalView(Options options)
         SyslogEntry[] snapshot;
         long count;
         lock (gate) { snapshot = paused ? frozen : entries.ToArray(); count = total; }
-        var matching = snapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
+        var sourceSnapshot = snapshot.Where(sources.Matches).ToArray();
+        var matching = sourceSnapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
             Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
-        table.Update(snapshot, width);
+        table.Update(sourceSnapshot, width);
         var logStart = table.Active ? 3 : 2;
         var pageRows = Math.Max(0, height - logStart - 2);
         viewport.Update(matching, pageRows, width);
         var rows = new List<(string Text, ConsoleColor Color)>
         {
             ($" KUBLOG | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
-            ($" Filter: {(filter.Length == 0 ? "*" : filter)} | {Syslog.Severities[maxSeverity]} und hoeher", ConsoleColor.Gray)
+            ($" Quelle: {sources.SelectedSource ?? "Alle"} | Filter: {(filter.Length == 0 ? "*" : filter)} | {Syslog.Severities[maxSeverity]}+", ConsoleColor.Gray)
         };
-        if (table.Active && !help) rows.Add((table.HeaderLine(), ConsoleColor.Cyan));
-        if (help)
+        if (table.Active && !help && !sources.IsOpen) rows.Add((table.HeaderLine(), ConsoleColor.Cyan));
+        if (sources.IsOpen)
+        {
+            sources.Resize(Math.Max(1, height - 5));
+            rows.Add((" QUELLEN AUSWAEHLEN | Absender-IP / Hostname / empfangen", ConsoleColor.Cyan));
+            foreach (var source in sources.Choices().Skip(sources.FirstRow).Take(Math.Max(0, height - 5)))
+                rows.Add(($" {source.Address ?? "Alle Quellen",-20} {source.Hostname,-24} {source.Count}", ConsoleColor.Gray));
+        }
+        else if (help)
         {
             string[] helpRows = ["", " KubLog - Hilfe", "",
                 " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
+                " F3: Quelle waehlen. Enter anwenden, Escape abbrechen.",
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Schweregrad wechseln. F8 / C: Ansicht leeren.",
                 " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
@@ -114,16 +131,18 @@ public sealed class TerminalView(Options options)
         var bodyHeight = Math.Max(0, height - 2);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add(("", ConsoleColor.Gray));
-        rows.Add((editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
+        rows.Add((sources.IsOpen ? " Empfang und Protokollierung aller Quellen laufen weiter." : editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
         Console.ResetColor();
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
             Console.SetCursorPosition(0, y);
-            var isLog = !help && y >= logStart && y - logStart < Math.Min(pageRows, matching.Length - viewport.FirstRow);
-            var selected = isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex;
+            var isLog = !help && !sources.IsOpen && y >= logStart && y - logStart < Math.Min(pageRows, matching.Length - viewport.FirstRow);
+            var isSource = sources.IsOpen && y >= 3 && y < height - 2;
+            var selected = (isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex) ||
+                (isSource && sources.FirstRow + y - 3 == sources.Cursor);
             Console.BackgroundColor = selected ? ConsoleColor.Gray : ConsoleColor.Black;
             Console.ForegroundColor = selected ? ConsoleColor.Black : rows[y].Color;
-            var isHeader = !help && table.Active && y == 2;
+            var isHeader = !help && !sources.IsOpen && table.Active && y == 2;
             Console.Write(Fit(rows[y].Text, width, isHeader || (isLog && table.Active) ? table.Offset : isLog ? viewport.HorizontalOffset : 0));
             if (isHeader)
             {
@@ -147,10 +166,12 @@ public sealed class TerminalView(Options options)
 
     private void DrawMenu(int width, int row)
     {
-        (string Key, string Label, string Short)[] actions = editing
+        (string Key, string Label, string Short)[] actions = sources.IsOpen
+            ? [("↑↓", "Quelle", "Q"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
+            : editing
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
             : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("F2", paused ? "Weiter" : "Pause", "P"),
-               ("F7", "Suche", "/"), ("F4", "Level", "S"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
+               ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
         Console.SetCursorPosition(0, row);
         for (var i = 0; i < actions.Length; i++)
         {

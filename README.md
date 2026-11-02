@@ -48,6 +48,7 @@ Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der *
 
 - `F1`: Hilfe mit allen Tasten und Startoptionen ein-/ausblenden.
 - `F2` oder `P`: Anzeige pausieren/fortsetzen; Empfang und Protokollierung laufen weiter.
+- `F3`: Quellenauswahl öffnen. Mit Hoch/Runter oder Bild auf/Bild ab einen Absender wählen, mit Enter anwenden, mit Escape abbrechen. „Alle Quellen“ zeigt wieder alle Absender an.
 - `F7` oder `/`: Textfilter eingeben, Enter anwenden, Escape abbrechen.
 - `F4` oder `S`: maximal angezeigten numerischen Schweregrad wechseln; unbekannte Schweregrade bleiben sichtbar.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
@@ -59,6 +60,8 @@ Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der *
 Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 
 ## Protokolle
+
+Die Quellenauswahl unterscheidet Absender anhand ihrer **IP-Adresse** (IPv4/IPv6). Zusätzlich zeigt sie den zuletzt empfangenen Syslog-Hostnamen und die Zahl der seit Programmstart empfangenen Nachrichten je Quelle an. Neue Absender erscheinen automatisch. Die gewählte Quelle steht oben in der Statuszeile; Text- und Schweregradfilter gelten zusätzlich. Auch die dynamischen Feldspalten richten sich nach dieser Quelle. Empfang und CSV-/TXT-Protokollierung laufen immer für **alle** Quellen weiter. Die Auswahl filtert ausschließlich den gemeinsamen Anzeigepuffer mit den letzten 2000 Nachrichten; bereits aus dem Puffer verdrängte Nachrichten bleiben in den Dateien erhalten.
 
 Nachrichten wie `log_id="123" action="allow" srcip="192.0.2.10"` werden in der TUI automatisch als Tabelle dargestellt: `Zeit`, `Quelle`, `Level`, die erkannten Feldnamen und `Nachricht`. Auch leere Werte wie `log_id=""`, Werte mit Leerzeichen und unquotierte Werte wie `count=42` werden erkannt. Unterschiedliche Nachrichten dürfen unterschiedliche Felder haben; fehlende Werte bleiben leer. Bis zu 64 Feldspalten aus dem aktuellen Anzeigepuffer werden zusammengeführt. Die Spaltenüberschrift bleibt beim vertikalen Blättern oben stehen. Die vollständige Nachricht bleibt in der letzten Spalte und in den CSV-/TXT-Dateien erhalten.
 
