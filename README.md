@@ -34,6 +34,8 @@ Die Capability erlaubt ausschließlich das Binden niedriger Ports. Sie gilt für
 ```sh
 ./KubLog --host 127.0.0.1 --plain
 ./KubLog --host :: --log-dir /var/log/kublog
+./KubLog --format csv
+./KubLog --format txt
 ./KubLog --port 5514
 ./KubLog --help
 ```
@@ -48,11 +50,22 @@ Bei Ausführung über das SDK Optionen hinter `--` übergeben, beispielsweise `d
 - `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
 
-Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt einfache UTF-8-Textzeilen aus, ebenso bei umgeleiteter Ein-/Ausgabe. Unter Linux beendet auch SIGTERM den Empfänger sauber.
+Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 
 ## Protokolle
 
-Jedes verarbeitete Datagramm wird vor der Anzeige als JSONL in `logs/kublog-JJJJ-MM-TT.jsonl` gespeichert (UTC-Tageswechsel). Die Dateien enthalten Empfangszeit, Absender-IP, Facility, Schweregrad, erkannte Header und die unveränderte UTF-8-dekodierte Nachricht im Feld `raw`. Vorhandene Dateien werden fortgeschrieben. Terminal-Steuerzeichen werden ausschließlich für die Anzeige entfernt.
+Standard ist **CSV**: `logs/kublog-JJJJ-MM-TT.csv`. Mit `--format txt` schreibt KubLog stattdessen `logs/kublog-JJJJ-MM-TT.txt`. Der Tageswechsel erfolgt nach UTC. Vorhandene Dateien desselben Formats werden fortgeschrieben; vorhandene ältere JSONL-Protokolle bleiben erhalten.
+
+CSV verwendet UTF-8 ohne BOM, Kommas als Trennzeichen und genau eine Kopfzeile pro Datei. Spalten: `receivedAt,source,facility,severity,hostname,app,timestamp,procid,msgid,message,raw`. Empfangszeiten sind ISO-8601-Werte in UTC; Facility und Schweregrad sind numerisch (unbekannte Werte leer). Alle Datenfelder sind in Anführungszeichen eingeschlossen; enthaltene Anführungszeichen werden verdoppelt. Kommas und mehrzeilige Originalnachrichten bleiben dadurch verlustfrei erhalten. Für Tabellenprogramme beim Import UTF-8 und Komma auswählen.
+
+TXT enthält pro Nachricht genau eine Zeile mit durch Tabs getrennten `Feld=Wert`-Angaben für dieselben Felder. Zeilenumbrüche, Tabs und Backslashes innerhalb von Werten werden als `\r`, `\n`, `\t` und `\\` geschrieben; weitere Steuerzeichen als `\uXXXX`. So bleiben die Dateien lesbar und enthalten keine ausführbaren Terminal-Steuersequenzen.
+
+Jede Nachricht wird vor der Liveanzeige geschrieben. CSV bewahrt im Feld `raw` die unveränderte UTF-8-dekodierte Nachricht; TXT speichert dieselbe Nachricht mit den beschriebenen Escape-Sequenzen.
+
+```sh
+./KubLog --format csv --plain > syslog.csv
+./KubLog --format txt --plain > syslog.txt
+```
 
 Unterstützt UDP-Syslog, RFC-3164-Header und RFC-5424-Version 1. Strukturierte RFC-5424-Daten bleiben zusammen mit dem Nachrichtentext erhalten. Noch kein TCP/TLS und keine automatische Löschung alter Protokolle. UDP garantiert keine Zustellung. Empfang und Dateiausgabe erfolgen nacheinander ohne unbegrenzte Anwendungswarteschlange; bei hoher Last kann der Socketpuffer überlaufen.
 
@@ -83,4 +96,4 @@ dotnet publish KubLog.csproj -c Release -r win-x64 --self-contained true -p:Publ
 dotnet publish KubLog.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/linux-x64
 ```
 
-Der eigenständige C#-Testläufer benötigt kein Testframework-Paket und liefert bei Fehlern einen Exitcode ungleich null. Er prüft Argumente, Parser, Steuerzeichen, Tageswechsel, echten UDP-Empfang, Persistierung und Abbruch. GitHub Actions baut und testet auf Windows und Linux, prüft die veröffentlichten Anwendungen mit echtem Empfang auf dem Standardport 514 und stellt sie als Download-Artefakte bereit.
+Der eigenständige C#-Testläufer benötigt kein Testframework-Paket und liefert bei Fehlern einen Exitcode ungleich null. Er prüft Argumente, Parser, Steuerzeichen, Tageswechsel, echten UDP-Empfang, CSV-Quoting einschließlich mehrzeiliger Nachrichten, TXT-Escaping, Persistierung und Abbruch. GitHub Actions baut und testet auf Windows und Linux, prüft die veröffentlichten Anwendungen in beiden Ausgabeformaten mit echtem Empfang auf dem Standardport 514 und stellt sie als Download-Artefakte bereit.

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable)
+param([Parameter(Mandatory)][string]$Executable, [ValidateSet('csv', 'txt')][string]$Format = 'csv')
 $ErrorActionPreference = 'Stop'
 $testDirectory = Join-Path ([IO.Path]::GetTempPath()) ('kublog-published-' + [guid]::NewGuid())
 $null = New-Item -ItemType Directory -Path $testDirectory
@@ -14,6 +14,7 @@ $processOptions = @{
     PassThru = $true
 }
 if ($IsWindows) { $processOptions.WindowStyle = 'Hidden' }
+if ($Format -eq 'txt') { $processOptions.ArgumentList += @('--format', 'txt') }
 $process = $null
 $udp = [Net.Sockets.UdpClient]::new()
 try {
@@ -26,20 +27,24 @@ try {
         if ($process.HasExited) { throw "Application exited: $(Get-Content -LiteralPath $stderr -Raw)" }
         $null = $udp.Send($bytes, $bytes.Length, '127.0.0.1', 514)
         Start-Sleep -Milliseconds 200
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $testDirectory 'logs') -Filter '*.jsonl' -ErrorAction SilentlyContinue)
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $testDirectory 'logs') -Filter "*.$Format" -ErrorAction SilentlyContinue)
         foreach ($file in $files) {
             $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
             $reader = [IO.StreamReader]::new($stream)
-            try { $lines = $reader.ReadToEnd().Split("`n", [StringSplitOptions]::RemoveEmptyEntries) }
+            try { $content = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            foreach ($line in $lines) {
-                $entry = $line | ConvertFrom-Json
-                if ($entry.message.Contains($marker)) { $received = $true }
+            if ($Format -eq 'csv') {
+                foreach ($entry in ($content | ConvertFrom-Csv)) {
+                    if ($entry.message.Contains($marker) -and $entry.raw.Contains($marker)) { $received = $true }
+                }
+            } elseif ($content.Contains('message=') -and $content.Contains($marker)) {
+                $received = $true
             }
         }
     } while (!$received -and [DateTime]::UtcNow -lt $deadline)
-    if (!$received) { throw 'No JSONL entry received on default UDP port 514.' }
-    Write-Output 'PASS published application receives and logs on default UDP 514'
+    if (!$received) { throw "No $Format entry received on default UDP port 514." }
+    if (!(Get-Content -LiteralPath $stdout -Raw).Contains($marker)) { throw 'Redirected output is missing the entry.' }
+    Write-Output "PASS published application receives and logs $Format on default UDP 514"
     if (!$IsWindows) {
         & /bin/kill -TERM $process.Id
         if (!$process.WaitForExit(5000)) { throw 'Application did not shut down after SIGTERM.' }

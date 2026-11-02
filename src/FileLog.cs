@@ -1,12 +1,10 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 
 namespace KubLog;
 
-public sealed class JsonLog(string directory) : IAsyncDisposable
+public sealed class FileLog(string directory, LogFormat format = LogFormat.Csv) : IAsyncDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private StreamWriter? writer;
     private string? currentDay;
 
@@ -18,12 +16,14 @@ public sealed class JsonLog(string directory) : IAsyncDisposable
             if (writer is not null) await writer.DisposeAsync();
             writer = null;
             Directory.CreateDirectory(directory);
-            var stream = new FileStream(Path.Combine(directory, $"kublog-{day}.jsonl"),
+            var stream = new FileStream(Path.Combine(directory, $"kublog-{day}.{format.ToString().ToLowerInvariant()}"),
                 FileMode.Append, FileAccess.Write, FileShare.Read, 4096, FileOptions.Asynchronous);
-            writer = new StreamWriter(stream, new UTF8Encoding(false));
+            var empty = stream.Length == 0;
+            writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = format == LogFormat.Csv ? "\r\n" : "\n" };
+            if (empty && format == LogFormat.Csv) await writer.WriteLineAsync(LogOutput.CsvHeader);
             currentDay = day;
         }
-        await writer.WriteLineAsync(JsonSerializer.Serialize(entry, JsonOptions));
+        await writer.WriteLineAsync(LogOutput.Record(entry, format));
         await writer.FlushAsync();
     }
 

@@ -72,7 +72,7 @@ public sealed class TerminalView(Options options)
         foreach (var entry in visible)
             rows.Add((Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
         while (rows.Count < height - 1) rows.Add(("", ConsoleColor.Gray));
-        rows.Add((editing ? $" Suche: {draft}_" : $" Protokoll: {options.LogDirectory} | Puffer: {snapshot.Length}/2000", ConsoleColor.Gray));
+        rows.Add((editing ? $" Suche: {draft}_" : $" {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory} | Puffer: {snapshot.Length}/2000", ConsoleColor.Gray));
         for (var y = 0; y < Math.Min(height, rows.Count); y++)
         {
             Console.SetCursorPosition(0, y);

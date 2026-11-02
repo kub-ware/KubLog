@@ -19,9 +19,10 @@ public sealed class SyslogServer : IDisposable
         catch { socket.Dispose(); throw; }
     }
 
-    public async Task RunAsync(string directory, Action<SyslogEntry> onEntry, CancellationToken cancellationToken)
+    public async Task RunAsync(string directory, Action<SyslogEntry> onEntry, CancellationToken cancellationToken,
+        LogFormat format = LogFormat.Csv)
     {
-        await using var log = new JsonLog(directory);
+        await using var log = new FileLog(directory, format);
         while (!cancellationToken.IsCancellationRequested)
         {
             UdpReceiveResult packet;

@@ -3,7 +3,9 @@ using System.Net;
 
 namespace KubLog;
 
-public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool Plain)
+public enum LogFormat { Csv, Txt }
+
+public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool Plain, LogFormat Format = LogFormat.Csv)
 {
     public static Options Parse(string[] args)
     {
@@ -11,16 +13,24 @@ public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool
         var port = 514;
         var directory = "logs";
         var plain = false;
+        var format = LogFormat.Csv;
         for (var i = 0; i < args.Length; i++)
         {
             var arg = args[i];
             if (arg == "--plain") { plain = true; continue; }
-            if (arg is not ("--host" or "--port" or "--log-dir") ||
+            if (arg is not ("--host" or "--port" or "--log-dir" or "--format") ||
                 i + 1 == args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 throw new ArgumentException($"Ungueltiges Argument: {arg}. Siehe --help.");
             var value = args[++i];
             switch (arg)
             {
+                case "--format":
+                    format = value.ToLowerInvariant() switch {
+                        "csv" => LogFormat.Csv,
+                        "txt" => LogFormat.Txt,
+                        _ => throw new ArgumentException("Format muss csv oder txt sein.")
+                    };
+                    break;
                 case "--host":
                     if (!IPAddress.TryParse(value, out var address))
                         throw new ArgumentException("Host muss eine IPv4- oder IPv6-Adresse sein.");
@@ -36,6 +46,6 @@ public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool
                     break;
             }
         }
-        return new Options(host, port, directory, plain);
+        return new Options(host, port, directory, plain, format);
     }
 }

@@ -23,7 +23,9 @@ jobs:
         run: sudo setcap cap_net_bind_service=+ep dist/linux-x64/KubLog
       - name: Verify published application on UDP 514
         shell: pwsh
-        run: ./test/Published.ps1 -Executable ./dist/${{ matrix.rid }}/KubLog${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          ./test/Published.ps1 -Executable ./dist/${{ matrix.rid }}/KubLog${{ runner.os == 'Windows' && '.exe' || '' }}
+          ./test/Published.ps1 -Executable ./dist/${{ matrix.rid }}/KubLog${{ runner.os == 'Windows' && '.exe' || '' }} -Format txt
       - uses: actions/upload-artifact@v4
         with:
           name: KubLog-${{ matrix.rid }}

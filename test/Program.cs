@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.Json;
+using Microsoft.VisualBasic.FileIO;
 using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
@@ -9,12 +9,15 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Default is IPv4 UDP 514", () => Check(() => {
         var options = Options.Parse([]);
         Equal(514, options.Port); Equal(IPAddress.Any, options.Host); Equal("logs", options.LogDirectory);
+        Equal(LogFormat.Csv, options.Format);
+        Equal(LogFormat.Txt, Options.Parse(["--format", "TXT"]).Format);
         var custom = Options.Parse(["--port", "5514", "--host", "::", "--plain", "--log-dir", "custom"]);
         Equal(5514, custom.Port); Equal(IPAddress.IPv6Any, custom.Host); Equal(true, custom.Plain);
     })),
     ("Reject invalid arguments", () => Check(() => {
         foreach (var args in new[] { new[] { "--port", "0" }, ["--port", "65536"], ["--port", "-1"],
-            ["--port", "abc"], ["--host", "invalid"], ["--port"], ["--unknown"], ["--log-dir", " "] })
+            ["--port", "abc"], ["--host", "invalid"], ["--port"], ["--unknown"], ["--log-dir", " "],
+            ["--format", "json"], ["--format"], ["--format", "0"] })
             Throws<ArgumentException>(() => Options.Parse(args));
     })),
     ("RFC3164 priority and headers", () => Check(() => {
@@ -38,25 +41,42 @@ var tests = new (string Name, Func<Task> Run)[]
         Equal("hello world", Syslog.Safe(raw)); Equal(raw, Parse(raw).Raw);
         Equal("abc", Syslog.Safe("\x1b]8;;https://example.org\x1b\\abc\x1b]8;;\x1b\\"));
     })),
-    ("Daily JSONL rotation and append", async () => {
+    ("CSV roundtrip, daily rotation and single header on append", async () => {
         var directory = TempDirectory();
         try
         {
-            var first = Parse("<14>Grüße\nsecond line") with { ReceivedAt = DateTimeOffset.Parse("2026-11-02T23:59:59Z") };
-            await using (var log = new JsonLog(directory)) {
+            var first = Parse("<14>Grüße, \"quoted\"\r\nsecond line\\path") with { ReceivedAt = DateTimeOffset.Parse("2026-11-02T23:59:59Z") };
+            await using (var log = new FileLog(directory)) {
                 await log.WriteAsync(first);
                 await log.WriteAsync(first with { ReceivedAt = first.ReceivedAt.AddSeconds(1) });
             }
-            await using (var log = new JsonLog(directory)) await log.WriteAsync(first);
-            var rows = await File.ReadAllLinesAsync(Path.Combine(directory, "kublog-2026-11-02.jsonl"));
-            Equal(2, rows.Length);
-            using var saved = JsonDocument.Parse(rows[0]);
-            Equal(first.Raw, saved.RootElement.GetProperty("raw").GetString());
-            Equal(1, (await File.ReadAllLinesAsync(Path.Combine(directory, "kublog-2026-11-03.jsonl"))).Length);
+            await using (var log = new FileLog(directory)) await log.WriteAsync(first);
+            var rows = CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-2026-11-02.csv")));
+            Equal(3, rows.Count); Equal(11, rows[0].Length);
+            Equal("receivedAt", rows[0][0]); Equal("raw", rows[0][10]);
+            Equal(first.Raw, rows[1][10]); Equal(first.Message, rows[1][9]); Equal(first.Raw, rows[2][10]);
+            Equal(2, CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-2026-11-03.csv"))).Count);
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
+    ("TXT preserves Unicode and escapes line breaks and controls", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            var entry = Parse("<14>Grüße, \"quoted\"\r\nline\t\\path\x1b[2J");
+            await using (var log = new FileLog(directory, LogFormat.Txt)) await log.WriteAsync(entry);
+            await using (var log = new FileLog(directory, LogFormat.Txt)) await log.WriteAsync(entry);
+            var file = Directory.GetFiles(directory, "*.txt").Single();
+            var lines = await File.ReadAllLinesAsync(file);
+            Equal(2, lines.Length);
+            Equal(true, lines[0].Contains("message=Grüße, \"quoted\"\\r\\nline\\t\\\\path\\u001b[2J"));
+            Equal(true, lines[0].Contains("raw=<14>Grüße"));
+            Equal(false, lines[0].Contains('\x1b'));
         }
         finally { Directory.Delete(directory, true); }
     }),
     ("Real IPv4 UDP persisted before notification and clean cancellation", () => Receive(IPAddress.Loopback, IPAddress.Loopback)),
+    ("Real UDP in TXT format", () => Receive(IPAddress.Loopback, IPAddress.Loopback, LogFormat.Txt)),
     ("Real IPv6 UDP and dual-stack IPv4", async () => {
         if (!Socket.OSSupportsIPv6) { Console.WriteLine("  IPv6 unavailable, skipped"); return; }
         await Receive(IPAddress.IPv6Loopback, IPAddress.IPv6Loopback);
@@ -100,7 +120,16 @@ static void Throws<T>(Action action) where T : Exception {
 }
 static string TempDirectory() => Directory.CreateTempSubdirectory("kublog-test-").FullName;
 
-static async Task Receive(IPAddress host, IPAddress destination)
+static List<string[]> CsvRows(string text)
+{
+    using var parser = new TextFieldParser(new StringReader(text)) { HasFieldsEnclosedInQuotes = true, TrimWhiteSpace = false };
+    parser.SetDelimiters(",");
+    var rows = new List<string[]>();
+    while (!parser.EndOfData) rows.Add(parser.ReadFields()!);
+    return rows;
+}
+
+static async Task Receive(IPAddress host, IPAddress destination, LogFormat format = LogFormat.Csv)
 {
     var directory = TempDirectory();
     using var server = new SyslogServer(host, 0);
@@ -108,14 +137,15 @@ static async Task Receive(IPAddress host, IPAddress destination)
     var notified = new TaskCompletionSource<SyslogEntry>(TaskCreationOptions.RunContinuationsAsynchronously);
     var receive = server.RunAsync(directory, entry => {
         try {
-            var file = Directory.GetFiles(directory, "*.jsonl").Single();
+            var file = Directory.GetFiles(directory, $"*.{format.ToString().ToLowerInvariant()}").Single();
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream);
-            using var saved = JsonDocument.Parse(reader.ReadToEnd().Trim());
-            Equal(entry.Raw, saved.RootElement.GetProperty("raw").GetString());
+            var saved = reader.ReadToEnd();
+            if (format == LogFormat.Csv) Equal(entry.Raw, CsvRows(saved)[1][10]);
+            else Equal(true, saved.Contains($"raw={entry.Raw}"));
             notified.TrySetResult(entry);
         } catch (Exception error) { notified.TrySetException(error); }
-    }, cancellation.Token);
+    }, cancellation.Token, format);
     using var client = new UdpClient(destination.AddressFamily);
     try
     {

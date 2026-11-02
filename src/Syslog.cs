@@ -31,7 +31,7 @@ public static partial class Syslog
             Hostname = legacy.Groups[2].Value, Message = legacy.Groups[3].Value } : entry;
     }
 
-    // Keep originals in JSONL; never interpret network input as terminal instructions.
+    // Keep originals in log files; never interpret network input as terminal instructions.
     public static string Safe(string value) => ControlsPattern().Replace(
         CsiPattern().Replace(OscPattern().Replace(value, ""), ""), " ");
 

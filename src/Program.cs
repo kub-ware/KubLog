@@ -7,13 +7,14 @@ namespace KubLog;
 internal static class Program
 {
     private const string Help = """
-        KubLog 0.2.0 - Syslog im Terminal (C# / .NET 10)
+        KubLog 0.3.0 - Syslog im Terminal (C# / .NET 10)
 
-        Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir logs] [--plain]
+        Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir logs] [--format csv|txt] [--plain]
+        Ausgabeformat: CSV (Standard) oder TXT, fuer Protokolldateien und --plain.
         UDP-Port 514 ist Standard. --host :: aktiviert IPv6 und IPv4 (Dual Stack).
         P Pause | / Filter | S Schweregrad | C Ansicht leeren | Q Beenden
         Enter bestaetigt die Suche, Escape bricht sie ab. Strg+C beendet sauber.
-        --plain: Textzeilen ohne TUI, automatisch bei umgeleiteter Ein-/Ausgabe.
+        --plain: Datensaetze ohne TUI, automatisch bei umgeleiteter Ein-/Ausgabe.
         Unter Linux kann Port 514 CAP_NET_BIND_SERVICE erfordern (siehe README).
         """;
 
@@ -42,9 +43,15 @@ internal static class Program
                 Console.CursorVisible = false;
                 cursorHidden = true;
             }
-            else Console.Error.WriteLine($"KubLog lauscht auf UDP {server.Endpoint}; Logs: {options.LogDirectory}");
+            else
+            {
+                Console.Error.WriteLine($"KubLog lauscht auf UDP {server.Endpoint}; Logs: {options.LogDirectory}; Format: {options.Format}");
+                if (options.Format == LogFormat.Csv) Console.WriteLine(LogOutput.CsvHeader);
+            }
             var receive = server.RunAsync(options.LogDirectory,
-                interactive ? view.Add : entry => Console.WriteLine(Syslog.Line(entry)), shutdown.Token);
+                interactive ? view.Add : entry => Console.WriteLine(Console.IsOutputRedirected
+                    ? LogOutput.Record(entry, options.Format) : Syslog.Safe(LogOutput.Record(entry, options.Format))),
+                shutdown.Token, options.Format);
             try
             {
                 if (interactive)
