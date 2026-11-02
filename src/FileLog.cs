@@ -5,7 +5,7 @@ using System.Text;
 
 namespace KubLog;
 
-public sealed class FileLog(string directory, LogFormat format = LogFormat.Csv, LogSettings? settings = null) : IAsyncDisposable
+public sealed class FileLog(string directory, LogFormat format = LogFormat.Csv, LogSettings? settings = null, Action<string>? onFileOpened = null) : IAsyncDisposable
 {
     private readonly LogSettings limits = settings ?? new LogSettings();
     private const int MaximumOpenFiles = 64;
@@ -67,6 +67,7 @@ public sealed class FileLog(string directory, LogFormat format = LogFormat.Csv, 
             writers.Add(file, cached);
             if (empty && format == LogFormat.Csv) await cached.Writer.WriteLineAsync(LogOutput.CsvHeader);
             await cached.Writer.FlushAsync();
+            onFileOpened?.Invoke(Path.GetFullPath(Path.Combine(directory, file)));
         }
         return cached;
     }

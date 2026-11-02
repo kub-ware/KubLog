@@ -13,7 +13,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
     private long maximum = maximumBytes > 0 ? maximumBytes : throw new ArgumentOutOfRangeException(nameof(maximumBytes));
     public long MaximumBytes => Interlocked.Read(ref maximum);
     public int Megabytes => (int)(MaximumBytes / BytesPerMegabyte);
-    public string Theme { get; private set; } = "Standard";
+    public string Theme { get; private set; } = Themes.DefaultName;
     public string ExportPath { get; private set; } = "~";
     public string ExportDirectory => ExportPaths.Resolve(ExportPath,
         filePath is null ? null : Path.GetDirectoryName(Path.GetFullPath(filePath)));
@@ -26,7 +26,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
     public sealed class SettingsDocument
     {
         public int MaxLogMegabytes { get; set; } = 100;
-        public string Theme { get; set; } = "Standard";
+        public string Theme { get; set; } = Themes.DefaultName;
         [YamlMember(ScalarStyle = ScalarStyle.DoubleQuoted)]
         public string ExportPath { get; set; } = "~";
     }
@@ -46,7 +46,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
             {
                 using var json = JsonDocument.Parse(File.ReadAllText(legacy));
                 document = new SettingsDocument { MaxLogMegabytes = json.RootElement.GetProperty("maxLogMegabytes").GetInt32() };
-                if (json.RootElement.TryGetProperty("theme", out var theme)) document.Theme = theme.GetString() ?? "Standard";
+                if (json.RootElement.TryGetProperty("theme", out var theme)) document.Theme = theme.GetString() ?? Themes.DefaultName;
                 if (json.RootElement.TryGetProperty("exportPath", out var export)) document.ExportPath = export.GetString() ?? "~";
             }
             settings.ApplyMegabytes(document.MaxLogMegabytes);
@@ -55,7 +55,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
             var themeIndex = Themes.IndexOf(document.Theme);
             if (themeIndex < 0)
             {
-                settings.Theme = "Standard";
+                settings.Theme = Themes.DefaultName;
                 settings.InvalidThemeName = string.IsNullOrWhiteSpace(document.Theme) ? "(leer)" : document.Theme;
             }
             else settings.Theme = Themes.All[themeIndex].Name;
@@ -148,8 +148,8 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
             "# Aenderbar im Programm ueber F5; gilt fuer alle Quellen und fuer CSV sowie TXT.",
             "#",
             "# theme: Farbschema der Oberflaeche; wird beim naechsten Start wiederhergestellt.",
-            "# Bei unbekanntem Namen: Standard verwenden und die Theme-Auswahl mit Fehlermeldung oeffnen.",
-            "# Aenderbar ueber T, Auswahl mit Enter speichern; Standard ohne eigene Auswahl: Standard.",
+            "# Bei unbekanntem Namen: OneDark Pro verwenden und die Theme-Auswahl mit Fehlermeldung oeffnen.",
+            "# Aenderbar ueber T, Auswahl mit Enter speichern; Standard ohne eigene Auswahl: OneDark Pro (schwarzer Hintergrund).",
             "# Alle zulaessigen Werte:"
         }.Concat(Themes.All.Select(theme => "#   - " + theme.Name)).Append(end)) + "\n" + yaml;
     }

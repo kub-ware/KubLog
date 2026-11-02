@@ -9,7 +9,7 @@ internal static class Program
     private static string Help => $"""
         KubLog {AppVersion.Current} - Syslog im Terminal (C# / .NET 10)
 
-        Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir <Pfad>] [--format csv|txt] [--plain]
+        Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir <Pfad>] [--format csv|txt] [--plain] [-d]
         Ausgabeformat: CSV (Standard) oder TXT, fuer Protokolldateien und --plain.
         Export: exportPath in logs/kublog.settings.yaml; Standard ~ = Benutzerverzeichnis.
         --log-dir <Pfad> ueberschreibt exportPath und verwendet Einstellungen aus diesem Ordner.
@@ -23,6 +23,8 @@ internal static class Program
         Pfeile: Zeile hoch/runter, Feldspalte links/rechts. Bild auf/ab: Eine Seite.
         Pos 1 / Ende: An den Anfang bzw. ans Ende der Nachrichtenliste springen.
         Enter bestaetigt die Suche, Escape bricht sie ab. Strg+C beendet sauber.
+        -d: Nur in Dateien aufzeichnen, ohne TUI und ohne Ausgabe einzelner Datensaetze.
+        Aufnahme, Paketzahl und Dateipfade werden angezeigt; Strg+C beendet die Aufnahme.
         --plain: Datensaetze ohne TUI, automatisch bei umgeleiteter Ein-/Ausgabe.
         Unter Linux kann Port 514 CAP_NET_BIND_SERVICE erfordern (siehe README).
         """;
@@ -47,8 +49,8 @@ internal static class Program
             options = options with { LogDirectory = exportDirectory };
             using var server = new SyslogServer(options.Host, options.Port);
             Console.OutputEncoding = new UTF8Encoding(false);
-            interactive = !options.Plain && !Console.IsInputRedirected && !Console.IsOutputRedirected;
-            var view = new TerminalView(options, logSettings);
+            interactive = !options.RecordOnly && !options.Plain && !Console.IsInputRedirected && !Console.IsOutputRedirected;
+            var view = interactive ? new TerminalView(options, logSettings) : null;
             if (interactive)
             {
                 Console.Clear();
@@ -58,14 +60,28 @@ internal static class Program
             else
             {
                 if (logSettings.InvalidThemeName is string invalidTheme)
-                    Console.Error.WriteLine($"KubLog: Falscher Theme-Name '{Syslog.Safe(invalidTheme)}'. Standard wird verwendet.");
+                    Console.Error.WriteLine($"KubLog: Falscher Theme-Name '{Syslog.Safe(invalidTheme)}'. OneDark Pro wird verwendet.");
                 Console.Error.WriteLine($"KubLog lauscht auf UDP {server.Endpoint}; Logs: {options.LogDirectory}; Format: {options.Format}");
-                if (options.Format == LogFormat.Csv) Console.WriteLine(LogOutput.CsvHeader);
+                if (options.RecordOnly)
+                    Console.Error.WriteLine($"Aufnahme laeuft. Speicherordner: {options.LogDirectory}; Dateipfade folgen beim Empfang. Beenden mit Strg+C.");
+                else if (options.Format == LogFormat.Csv) Console.WriteLine(LogOutput.CsvHeader);
             }
+            long receivedPackets = 0;
+            void ShowPacketCount()
+            {
+                var status = $"Aufnahme laeuft. Empfangene Pakete: {receivedPackets}";
+                if (Console.IsErrorRedirected) Console.Error.WriteLine(status);
+                else Console.Error.Write($"\r{status}");
+            }
+            if (options.RecordOnly) ShowPacketCount();
             var receive = server.RunAsync(options.LogDirectory,
-                interactive ? view.Add : entry => Console.WriteLine(Console.IsOutputRedirected
+                options.RecordOnly ? _ => { receivedPackets++; ShowPacketCount(); } : interactive ? view!.Add : entry => Console.WriteLine(Console.IsOutputRedirected
                     ? LogOutput.Record(entry, options.Format) : Syslog.Safe(LogOutput.Record(entry, options.Format))),
-                shutdown.Token, options.Format, logSettings);
+                shutdown.Token, options.Format, logSettings,
+                options.RecordOnly ? path => {
+                    if (!Console.IsErrorRedirected) Console.Error.WriteLine();
+                    Console.Error.WriteLine($"Aufnahme laeuft. Logdatei: {path}");
+                } : null);
             try
             {
                 if (interactive)
@@ -73,8 +89,8 @@ internal static class Program
                     while (!shutdown.IsCancellationRequested && !receive.IsCompleted)
                     {
                         while (Console.KeyAvailable)
-                            if (!view.Handle(Console.ReadKey(true))) { shutdown.Cancel(); break; }
-                        view.Render();
+                            if (!view!.Handle(Console.ReadKey(true))) { shutdown.Cancel(); break; }
+                        view!.Render();
                         await Task.Delay(100, shutdown.Token);
                     }
                 }
@@ -84,7 +100,8 @@ internal static class Program
             finally
             {
                 shutdown.Cancel();
-                await receive;
+                try { await receive; }
+                finally { if (options.RecordOnly && !Console.IsErrorRedirected) Console.Error.WriteLine(); }
             }
             return 0;
         }

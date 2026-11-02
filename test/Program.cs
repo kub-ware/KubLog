@@ -7,6 +7,12 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Record-only option preserves defaults and combines with plain and format", () => Check(() => {
+        Equal(false, Options.Parse([]).RecordOnly);
+        var options = Options.Parse(["-d", "--plain", "--format", "txt"]);
+        Equal(true, options.RecordOnly); Equal(true, options.Plain);
+        Equal(514, options.Port); Equal(LogFormat.Txt, options.Format);
+    })),
     ("Export default resolves to the native user directory and supports portable home paths", () => Check(() => {
         Equal(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), ExportPaths.UserDirectory());
         Equal(ExportPaths.UserDirectory(), ExportPaths.Resolve("~"));
@@ -53,12 +59,29 @@ var tests = new (string Name, Func<Task> Run)[]
         }
         finally { Directory.Delete(directory, true); }
     })),
+    ("OneDark Pro is the black default and default v1 preserves legacy colors", () => Check(() => {
+        Equal("OneDark Pro", new LogSettings().Theme);
+        Equal(0, Themes.IndexOf("Standard"));
+        var normal = new TerminalSpan("Log", ConsoleColor.White, ConsoleColor.Black);
+        var theme = Themes.All[Themes.IndexOf(Themes.DefaultName)];
+        Equal(0x000000, theme.Apply(normal).BackgroundRgb);
+        Equal(0xabb2bf, theme.Apply(normal).ForegroundRgb);
+        Equal(normal, Themes.All[Themes.IndexOf("default v1")].Apply(normal));
+        var directory = TempDirectory();
+        try {
+            File.WriteAllText(Path.Combine(directory, "kublog.settings.yaml"), "theme: Standard\n");
+            var settings = LogSettings.Load(directory);
+            Equal("OneDark Pro", settings.Theme); Equal(null, settings.InvalidThemeName);
+            settings.SaveTheme("default v1");
+            Equal("default v1", LogSettings.Load(directory).Theme);
+        } finally { Directory.Delete(directory, true); }
+    })),
     ("Theme popup applies choices with Enter and preserves Standard colors", () => Check(() => {
-        Equal(7, Themes.All.Count); Equal("Standard", Themes.All[0].Name);
+        Equal(8, Themes.All.Count); Equal("OneDark Pro", Themes.All[0].Name);
         var original = new TerminalSpan("Default colors", ConsoleColor.White, ConsoleColor.DarkBlue);
-        Equal(original, Themes.All[0].Apply(original));
+        Equal(original, Themes.All[^1].Apply(original));
         var view = new TerminalView(Options.Parse([]));
-        for (var i = 1; i < Themes.All.Count; i++)
+        for (var i = 1; i < Themes.All.Count - 1; i++)
         {
             view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false));
             Equal(Themes.All[i - 1].Name, view.ThemeName);
@@ -72,9 +95,9 @@ var tests = new (string Name, Func<Task> Run)[]
         }
         view.Handle(new ConsoleKeyInfo('T', ConsoleKey.T, true, false, false));
         view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.Home, false, false, false));
-        view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)); Equal("Standard", view.ThemeName);
+        view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)); Equal("OneDark Pro", view.ThemeName);
         view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.F7, false, false, false));
-        view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false)); Equal("Standard", view.ThemeName);
+        view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false)); Equal("OneDark Pro", view.ThemeName);
     })),
     ("YAML settings preserve theme and rotation size across changes and restart", () => Check(() => {
         var directory = TempDirectory();
@@ -110,7 +133,7 @@ var tests = new (string Name, Func<Task> Run)[]
             var legacy = Path.Combine(directory, "kublog.settings.json");
             File.WriteAllText(legacy, "{\"maxLogMegabytes\": 250}");
             var settings = LogSettings.Load(directory);
-            Equal(250, settings.Megabytes); Equal("Standard", settings.Theme);
+            Equal(250, settings.Megabytes); Equal("OneDark Pro", settings.Theme);
             Equal(true, File.Exists(Path.Combine(directory, "kublog.settings.yaml")));
             Equal(true, File.Exists(legacy));
             settings.SaveTheme("Gruvbox");
@@ -126,8 +149,8 @@ var tests = new (string Name, Func<Task> Run)[]
             var settings = LogSettings.Load(directory); var picker = new ThemePicker(settings);
             var beforeCancel = File.ReadAllText(Path.Combine(directory, "kublog.settings.yaml"));
             picker.Open(); picker.Resize(3); picker.Handle(ConsoleKey.End);
-            Equal(6, picker.Cursor); Equal(4, picker.FirstRow);
-            picker.Handle(ConsoleKey.Escape); Equal("Standard", settings.Theme);
+            Equal(7, picker.Cursor); Equal(5, picker.FirstRow);
+            picker.Handle(ConsoleKey.Escape); Equal("OneDark Pro", settings.Theme);
             Equal(beforeCancel, File.ReadAllText(Path.Combine(directory, "kublog.settings.yaml")));
             picker.Open(); picker.Handle(ConsoleKey.DownArrow); picker.Handle(ConsoleKey.Enter);
             Equal("Catppuccin Mocha", LogSettings.Load(directory).Theme);
@@ -160,11 +183,11 @@ var tests = new (string Name, Func<Task> Run)[]
             var path = Path.Combine(directory, "kublog.settings.yaml");
             File.WriteAllText(path, "maxLogMegabytes: 250\ntheme: Draculla\n");
             var settings = LogSettings.Load(directory);
-            Equal("Standard", settings.Theme); Equal("Draculla", settings.InvalidThemeName); Equal(250, settings.Megabytes);
+            Equal("OneDark Pro", settings.Theme); Equal("Draculla", settings.InvalidThemeName); Equal(250, settings.Megabytes);
             var view = new TerminalView(Options.Parse([]), settings);
-            Equal(true, view.ThemeSelectionOpen); Equal("Standard", view.ThemeName);
+            Equal(true, view.ThemeSelectionOpen); Equal("OneDark Pro", view.ThemeName);
             view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false));
-            Equal("Catppuccin Mocha", view.ThemeName); Equal("Standard", settings.Theme);
+            Equal("Catppuccin Mocha", view.ThemeName); Equal("OneDark Pro", settings.Theme);
             view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
             Equal(false, view.ThemeSelectionOpen); Equal(null, settings.InvalidThemeName);
             Equal("Catppuccin Mocha", LogSettings.Load(directory).Theme); Equal(250, LogSettings.Load(directory).Megabytes);
@@ -172,7 +195,7 @@ var tests = new (string Name, Func<Task> Run)[]
             {
                 File.WriteAllText(path, "maxLogMegabytes: 250\ntheme: " + value + "\n");
                 var fallback = LogSettings.Load(directory);
-                Equal("Standard", fallback.Theme); Equal(true, fallback.InvalidThemeName is not null);
+                Equal("OneDark Pro", fallback.Theme); Equal(true, fallback.InvalidThemeName is not null);
                 Equal(250, fallback.Megabytes);
             }
             File.WriteAllText(path, "theme: dracula\n");
@@ -193,7 +216,7 @@ var tests = new (string Name, Func<Task> Run)[]
         var normal = new TerminalSpan("text", ConsoleColor.White, ConsoleColor.Black);
         var selected = new TerminalSpan("text", ConsoleColor.Black, ConsoleColor.Gray);
         var popup = new TerminalSpan("text", ConsoleColor.White, ConsoleColor.DarkBlue);
-        foreach (var theme in Themes.All.Skip(1))
+        foreach (var theme in Themes.All.Where(theme => theme.Palette is not null))
         {
             Equal(false, theme.Apply(normal).BackgroundRgb == theme.Apply(selected).BackgroundRgb);
             Equal(false, theme.Apply(popup).BackgroundRgb == theme.Apply(selected).BackgroundRgb);

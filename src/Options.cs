@@ -6,7 +6,7 @@ namespace KubLog;
 public enum LogFormat { Csv, Txt }
 
 public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool Plain, LogFormat Format = LogFormat.Csv,
-    bool LogDirectorySpecified = false)
+    bool LogDirectorySpecified = false, bool RecordOnly = false)
 {
     public static Options Parse(string[] args)
     {
@@ -14,11 +14,13 @@ public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool
         var port = 514;
         var directory = "logs";
         var plain = false;
+        var recordOnly = false;
         var format = LogFormat.Csv;
         var directorySpecified = false;
         for (var i = 0; i < args.Length; i++)
         {
             var arg = args[i];
+            if (arg == "-d") { recordOnly = true; continue; }
             if (arg == "--plain") { plain = true; continue; }
             if (arg is not ("--host" or "--port" or "--log-dir" or "--format") ||
                 i + 1 == args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
@@ -49,6 +51,6 @@ public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool
                     break;
             }
         }
-        return new Options(host, port, directory, plain, format, directorySpecified);
+        return new Options(host, port, directory, plain, format, directorySpecified, recordOnly);
     }
 }

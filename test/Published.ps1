@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable, [ValidateSet('csv', 'txt')][string]$Format = 'csv')
+param([Parameter(Mandatory)][string]$Executable, [ValidateSet('csv', 'txt')][string]$Format = 'csv', [switch]$RecordOnly)
 $ErrorActionPreference = 'Stop'
 $testDirectory = Join-Path ([IO.Path]::GetTempPath()) ('kublog-published-' + [guid]::NewGuid())
 $null = New-Item -ItemType Directory -Path $testDirectory
@@ -19,6 +19,7 @@ $processOptions = @{
     PassThru = $true
 }
 if ($IsWindows) { $processOptions.WindowStyle = 'Hidden' }
+if ($RecordOnly) { $processOptions.ArgumentList += '-d' }
 if ($Format -eq 'txt') { $processOptions.ArgumentList += @('--format', 'txt') }
 $process = $null
 $udp = [Net.Sockets.UdpClient]::new()
@@ -49,7 +50,20 @@ try {
         }
     } while (!$received -and [DateTime]::UtcNow -lt $deadline)
     if (!$received) { throw "No $Format entry received on default UDP port 514." }
-    if (!(Get-Content -LiteralPath $stdout -Raw).Contains($marker)) { throw 'Redirected output is missing the entry.' }
+    if ($RecordOnly) {
+        if ((Get-Item -LiteralPath $stdout).Length -ne 0) { throw 'Record-only mode wrote records or TUI to stdout.' }
+        $status = Get-Content -LiteralPath $stderr -Raw
+        if (!$status.Contains('Aufnahme laeuft.') -or !$status.Contains($files[0].FullName)) { throw 'Recording status or exact logfile path is missing.' }
+        if (!$status.Contains('Empfangene Pakete: 0') -or !$status.Contains('Empfangene Pakete: 1')) { throw 'Packet counter did not start at zero and increment.' }
+        $null = $udp.Send($bytes, $bytes.Length, '127.0.0.1', 514)
+        $counterDeadline = [DateTime]::UtcNow.AddSeconds(5)
+        do {
+            Start-Sleep -Milliseconds 50
+            $status = Get-Content -LiteralPath $stderr -Raw
+        } while (!$status.Contains('Empfangene Pakete: 2') -and [DateTime]::UtcNow -lt $counterDeadline)
+        if (!$status.Contains('Empfangene Pakete: 2')) { throw 'Packet counter did not continue incrementing.' }
+        if ($status.Contains($marker) -or $status.Contains([char]27)) { throw 'Record-only status contains a record or terminal escape.' }
+    } elseif (!(Get-Content -LiteralPath $stdout -Raw).Contains($marker)) { throw 'Redirected output is missing the entry.' }
     Write-Output "PASS published application receives and logs $Format on default UDP 514"
     if (!$IsWindows) {
         & /bin/kill -TERM $process.Id

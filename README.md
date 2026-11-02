@@ -52,8 +52,8 @@ Die dunkelblaue Funktionstastenleiste steht wie bei Midnight Commander fest in d
 - `F7` oder `/`: Suchfeld zwischen Kopfzeile und Tabellenüberschriften öffnen. Graue horizontale Linien begrenzen es oben und unten. Enter wendet den Filter an, Escape verwirft die Eingabe. Bei aktivem Filter bleibt das Suchfeld sichtbar; eine leere bestätigte Suche entfernt den Filter und blendet das Feld aus.
 - `F4` oder `S`: Popup zur Auswahl der Logstufe öffnen. Hoch/Runter wählt, Enter übernimmt, Escape verwirft die Änderung. Angezeigt werden die gewählte Stufe und dringendere Meldungen; unbekannte Schweregrade bleiben sichtbar.
 - `F5`: Log-Rotation einstellen. Neue Grenze in MB eingeben, mit Enter speichern oder mit Escape abbrechen. Standard: **100 MB**; erlaubt: 1 bis 100000 MB.
-- `T`: Theme-Popup öffnen. Hoch/Runter wählt, Enter übernimmt und speichert das Theme für den nächsten Start. Escape oder T bricht ab. Ohne gespeicherte Auswahl bleibt das bisherige Farbschema Standard; während der Suche schreibt T ins Suchfeld. Details und Originalpaletten stehen in [docs/Themes.md](docs/Themes.md).
-- Im Theme-Popup wird beim Bewegen des Cursors das **gesamte Fenster als Livevorschau** eingefärbt. Erst Enter speichert; Escape stellt die bisherige Auswahl wieder her. Bei einem unbekannten Theme-Namen in der YAML-Datei startet KubLog mit Standard und öffnet automatisch das Theme-Popup mit Fehlermeldung und den gültigen Optionen. Andere Einstellungen bleiben erhalten. Im Modus `--plain` wird die Fehlermeldung auf stderr ausgegeben und Standard verwendet.
+- `T`: Theme-Popup öffnen. Hoch/Runter wählt, Enter übernimmt und speichert das Theme für den nächsten Start. Escape oder T bricht ab. Standard ist OneDark Pro mit schwarzem Terminalhintergrund; das bisherige Farbschema bleibt als `default v1` verfügbar. Gespeichertes `Standard` verwendet ebenfalls OneDark Pro; während der Suche schreibt T ins Suchfeld. Details und Originalpaletten stehen in [docs/Themes.md](docs/Themes.md).
+- Im Theme-Popup wird beim Bewegen des Cursors das **gesamte Fenster als Livevorschau** eingefärbt. Erst Enter speichert; Escape stellt die bisherige Auswahl wieder her. Bei einem unbekannten Theme-Namen in der YAML-Datei startet KubLog mit OneDark Pro und öffnet automatisch das Theme-Popup mit Fehlermeldung und den gültigen Optionen. Andere Einstellungen bleiben erhalten. Im Modus `--plain` wird die Fehlermeldung auf stderr ausgegeben und OneDark Pro verwendet.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
 - `Links` / `Rechts`: Bei strukturierten Nachrichten zur vorherigen/nächsten Feldspalte wechseln; die aktive Spaltenüberschrift wird hervorgehoben und bei Bedarf ins Bild geschoben. Bei reinem Freitext horizontal um ein Zeichen verschieben.
@@ -62,6 +62,8 @@ Die dunkelblaue Funktionstastenleiste steht wie bei Midnight Commander fest in d
 - `Pos 1` / `Ende`: Zur ersten bzw. letzten Nachricht der aktuellen gefilterten Liste springen. `Ende` aktiviert wieder das automatische Folgen neuer Nachrichten.
 
 Bei pausierter Ansicht blinkt **PAUSE** mittig in der Kopfzeile langsam rot (eine Sekunde sichtbar, eine Sekunde ausgeblendet). Empfang und Protokollierung laufen weiter. Die Anzeige blinkt auch ohne neue Nachrichten; beim Fortsetzen erscheint wieder LIVE.
+
+Mit `./KubLog -d` (Windows: `.\KubLog.exe -d`) läuft die Aufnahme ohne TUI bis zum Beenden mit Strg+C; unter Linux auch mit SIGTERM. Die Konsole zeigt den Aufnahmestatus, die laufende Anzahl empfangener Pakete (ab 0) und den Speicherordner sowie beim Öffnen jeder Logdatei deren vollständigen Pfad. Die Dateien entstehen beim ersten Empfang je Absender und UTC-Tag. Einzelne Nachrichten werden nicht auf der Konsole ausgegeben. `-d` hat Vorrang vor `--plain` und funktioniert auch bei umgeleiteter Ein-/Ausgabe. Alle Empfangs-, Format- und Rotationseinstellungen gelten weiterhin; Standard bleibt UDP 514. Beispiel: `./KubLog -d --log-dir ./logs --format txt`.
 
 Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 
@@ -135,6 +137,10 @@ $bytes = [Text.Encoding]::UTF8.GetBytes('<14>Nov  2 12:00:00 testhost demo: Hall
 $udp.Send($bytes, $bytes.Length, '127.0.0.1', 514)
 $udp.Dispose()
 ```
+
+## Anwendungssymbol
+
+Das KubLog-Symbol liegt als PNG in `assets/kublog.png` und als mehrstufiges Windows-Icon (16–256 Pixel) in `assets/kublog.ico`. `ApplicationIcon` in `KubLog.csproj` bettet das Icon beim Build in die Windows-EXE ein. Nach Änderungen am PNG lässt sich die ICO-Datei unter Windows mit `./assets/Build-Icon.ps1` neu erstellen.
 
 ## Entwicklung und Builds
 

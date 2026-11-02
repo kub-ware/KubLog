@@ -127,7 +127,7 @@ public sealed class TerminalView
         var searchVisible = editing || filter.Length > 0;
         var headerRow = searchVisible ? 4 : 2;
         var logStart = headerRow + (table.Active ? 2 : 0);
-        var pageRows = Math.Max(0, height - logStart - 2);
+        var pageRows = Math.Max(0, height - logStart - 1);
         viewport.Update(matching, pageRows, width);
         var rows = new List<(string Text, ConsoleColor Color)>
         {
@@ -170,10 +170,9 @@ public sealed class TerminalView
             foreach (var entry in visible)
                 rows.Add((table.Active ? table.Row(entry) : Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
         }
-        var bodyHeight = Math.Max(0, height - 2);
+        var bodyHeight = Math.Max(0, height - 1);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add((table.Active && !help ? table.EmptyLine() : "", ConsoleColor.Gray));
-        rows.Add(($" Theme: {ThemeName} | Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {Syslog.Severities[maxSeverity]}+ | {(viewport.Following ? "Folgen" : "Blaettern")}", ConsoleColor.Gray));
         var frame = new TerminalSpan[height][];
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
@@ -181,23 +180,19 @@ public sealed class TerminalView
             var selected = isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex;
             var background = selected ? ConsoleColor.Gray : ConsoleColor.Black;
             var foreground = selected ? ConsoleColor.Black : rows[y].Color;
-            var isHeader = !help && table.Active && y == headerRow;
-            var isTable = !help && table.Active && y >= headerRow && y < height - 2;
+            var isTable = !help && table.Active && y >= headerRow && y < height - 1;
             var text = Fit(rows[y].Text, width, isTable ? table.Offset : isLog ? viewport.HorizontalOffset : 0);
             frame[y] = [new TerminalSpan(text, foreground, background)];
-            if (isHeader)
+            if (!help && table.Active && y == headerRow)
             {
-                var column = table.SelectedStart - table.Offset;
-                var length = Math.Min(table.SelectedWidth, width - column);
-                if (column >= 0 && length > 0)
-                {
-                    // Compose the selected header before writing, with no unselected pass.
+                var column = Math.Max(0, table.SelectedStart - table.Offset);
+                var end = Math.Min(width, table.SelectedStart + table.SelectedWidth - table.Offset);
+                if (end > column)
                     frame[y] = [
-                        new TerminalSpan(Fit(text, column), foreground, background),
-                        new TerminalSpan(Fit(table.SelectedName, length), ConsoleColor.White, ConsoleColor.DarkBlue),
-                        new TerminalSpan(Fit(text, width - column - length, column + length), foreground, background)
+                        new TerminalSpan(text[..column], foreground, background),
+                        new TerminalSpan(text[column..end], ConsoleColor.Yellow, background),
+                        new TerminalSpan(text[end..], foreground, background)
                     ];
-                }
             }
         }
         frame[height - 1] = Menu(width);
@@ -223,7 +218,7 @@ public sealed class TerminalView
             themePicker.Resize(PopupMenu.VisibleRows(height));
             var warning = themePicker.InvalidName;
             var heading = themePicker.Error.Length > 0 ? themePicker.Error : warning is not null
-                ? $"Falscher Theme-Name: {warning}. Standard als Ersatz."
+                ? $"Falscher Theme-Name: {warning}. OneDark Pro als Ersatz."
                 : "Vorschau: Pfeile; Enter: speichern; Escape: zurueck";
             PopupMenu.Overlay(frame, width, warning is null ? "Themes" : "Theme-Fehler / Auswahl", heading,
                 Themes.All.Select(theme => $" {theme.Name}{(theme.Name == themePicker.SavedTheme ? "  [ausgewaehlt]" : "")}").ToArray(),
