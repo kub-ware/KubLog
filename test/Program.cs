@@ -6,6 +6,29 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Home and End jump through the filtered list and restore live following", () => Check(() => {
+        var entries = Enumerable.Range(0, 40).Select(i => Parse($"<14>row {i}")).ToArray();
+        var view = new LogViewport(); view.Update(entries, 8, 80);
+        view.JumpToStart(); Equal(0, view.SelectedIndex); Equal(0, view.FirstRow); Equal(false, view.Following);
+        var extended = entries.Append(Parse("<14>new row")).ToArray();
+        view.Update(extended, 8, 80); Equal(0, view.SelectedIndex);
+        view.JumpToEnd(); Equal(40, view.SelectedIndex); Equal(33, view.FirstRow); Equal(true, view.Following);
+        view.Update(extended.Append(Parse("<14>next row")).ToArray(), 8, 80); Equal(41, view.SelectedIndex);
+        view.Update([], 8, 80); view.JumpToStart(); view.JumpToEnd();
+        Equal(-1, view.SelectedIndex); Equal(0, view.FirstRow);
+    })),
+    ("Pause flashes red once per second without changing the rest of the header", () => Check(() => {
+        Equal(true, TerminalStyle.PauseVisible(0)); Equal(true, TerminalStyle.PauseVisible(999));
+        Equal(false, TerminalStyle.PauseVisible(1000)); Equal(false, TerminalStyle.PauseVisible(1999));
+        Equal(true, TerminalStyle.PauseVisible(2000));
+        var header = TerminalStyle.Header(100, "v.1.0.2", true, "192.0.2.10", 42);
+        var visible = TerminalStyle.HeaderSpans(header, true, true);
+        var hidden = TerminalStyle.HeaderSpans(header, true, false);
+        Equal("PAUSE", visible[1].Text); Equal(ConsoleColor.Red, visible[1].Foreground);
+        Equal("     ", hidden[1].Text); Equal(visible[0], hidden[0]); Equal(visible[2], hidden[2]);
+        var live = TerminalStyle.HeaderSpans(TerminalStyle.Header(100, "v.1.0.2", false, null, 42), false, false);
+        Equal(1, live.Length); Equal(true, live[0].Text.Contains("LIVE")); Equal(ConsoleColor.White, live[0].Foreground);
+    })),
     ("Header centers live state and right-aligns source and packet count", () => Check(() => {
         var header = TerminalStyle.Header(100, "v.1.0.1", false, "192.0.2.10", 1234);
         Equal(100, header.Length); Equal(true, header.StartsWith("KubLog v.1.0.1"));

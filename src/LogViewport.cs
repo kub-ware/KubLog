@@ -47,6 +47,20 @@ public sealed class LogViewport
 
     public void ScrollHorizontal(int columns) => HorizontalOffset = Math.Clamp(HorizontalOffset + columns, 0, maxHorizontal);
 
+    public void JumpToStart()
+    {
+        SelectedIndex = entries.Length == 0 ? -1 : 0;
+        FirstRow = 0;
+        Following = false;
+    }
+
+    public void JumpToEnd()
+    {
+        SelectedIndex = entries.Length - 1;
+        Following = true;
+        KeepVisible();
+    }
+
     public void Reset()
     {
         Following = true;

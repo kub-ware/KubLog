@@ -4,6 +4,17 @@ namespace KubLog;
 
 public static class TerminalStyle
 {
+    public static bool PauseVisible(long elapsedMilliseconds) => elapsedMilliseconds / 1000 % 2 == 0;
+
+    public static TerminalSpan[] HeaderSpans(string text, bool paused, bool visible)
+    {
+        var start = paused ? text.IndexOf("PAUSE", StringComparison.Ordinal) : -1;
+        if (start < 0) return [new TerminalSpan(text, ConsoleColor.White, ConsoleColor.Black)];
+        return [new TerminalSpan(text[..start], ConsoleColor.White, ConsoleColor.Black),
+            new TerminalSpan(visible ? "PAUSE" : "     ", ConsoleColor.Red, ConsoleColor.Black),
+            new TerminalSpan(text[(start + 5)..], ConsoleColor.White, ConsoleColor.Black)];
+    }
+
     public static TerminalSpan[] GrayLines(IEnumerable<TerminalSpan> spans)
     {
         var result = new List<TerminalSpan>();

@@ -56,6 +56,9 @@ Die dunkelblaue Funktionstastenleiste steht wie bei Midnight Commander fest in d
 - `Links` / `Rechts`: Bei strukturierten Nachrichten zur vorherigen/nächsten Feldspalte wechseln; die aktive Spaltenüberschrift wird hervorgehoben und bei Bedarf ins Bild geschoben. Bei reinem Freitext horizontal um ein Zeichen verschieben.
 - `Hoch` / `Runter`: Aktuelle Zeile um eine Zeile verschieben; am Fensterrand scrollt die Ansicht mit. Die aktuelle Zeile wird invertiert angezeigt.
 - `Bild auf` / `Bild ab`: Eine ganze Seite zurück/vor. Beim Blättern bleibt die Auswahl auch bei neuen Nachrichten erhalten. Sobald die letzte Zeile wieder erreicht wird, folgt die Ansicht neuen Nachrichten automatisch.
+- `Pos 1` / `Ende`: Zur ersten bzw. letzten Nachricht der aktuellen gefilterten Liste springen. `Ende` aktiviert wieder das automatische Folgen neuer Nachrichten.
+
+Bei pausierter Ansicht blinkt **PAUSE** mittig in der Kopfzeile langsam rot (eine Sekunde sichtbar, eine Sekunde ausgeblendet). Empfang und Protokollierung laufen weiter. Die Anzeige blinkt auch ohne neue Nachrichten; beim Fortsetzen erscheint wieder LIVE.
 
 Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 

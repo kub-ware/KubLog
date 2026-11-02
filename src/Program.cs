@@ -17,6 +17,7 @@ internal static class Program
         F4: Logstufen-Popup oeffnen; Enter uebernimmt, Escape verwirft die Auswahl.
         Alternativ: P Pause | / Filter | S Schweregrad | C Ansicht leeren | Q Beenden
         Pfeile: Zeile hoch/runter, Feldspalte links/rechts. Bild auf/ab: Eine Seite.
+        Pos 1 / Ende: An den Anfang bzw. ans Ende der Nachrichtenliste springen.
         Enter bestaetigt die Suche, Escape bricht sie ab. Strg+C beendet sauber.
         --plain: Datensaetze ohne TUI, automatisch bei umgeleiteter Ein-/Ausgabe.
         Unter Linux kann Port 514 CAP_NET_BIND_SERVICE erfordern (siehe README).

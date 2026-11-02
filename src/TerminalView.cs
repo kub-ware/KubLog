@@ -13,6 +13,8 @@ public sealed class TerminalView(Options options)
     private readonly SeverityPicker severity = new();
     private int maxSeverity => severity.Selected;
     private int revision, renderedRevision = -1, lastWidth, lastHeight;
+    private long pauseStarted;
+    private bool renderedPauseVisible = true;
     private SyslogEntry[] frozen = [];
     private readonly LogViewport viewport = new();
     private readonly FieldTable table = new();
@@ -67,11 +69,17 @@ public sealed class TerminalView(Options options)
             case ConsoleKey.DownArrow: if (!help) viewport.Move(1); break;
             case ConsoleKey.PageUp: if (!help) viewport.Page(-1); break;
             case ConsoleKey.PageDown: if (!help) viewport.Page(1); break;
+            case ConsoleKey.Home: if (!help) viewport.JumpToStart(); break;
+            case ConsoleKey.End: if (!help) viewport.JumpToEnd(); break;
             case ConsoleKey.Q: return false;
             case ConsoleKey.F3: sources.Open(); help = false; break;
             case ConsoleKey.F2:
             case ConsoleKey.P:
-                lock (gate) { paused = !paused; if (paused) frozen = entries.ToArray(); }
+                lock (gate)
+                {
+                    paused = !paused;
+                    if (paused) { frozen = entries.ToArray(); pauseStarted = Environment.TickCount64; }
+                }
                 break;
             case ConsoleKey.F7: editing = true; draft = filter; help = false; break;
             case ConsoleKey.F4:
@@ -88,7 +96,8 @@ public sealed class TerminalView(Options options)
         var width = Math.Max(1, Console.WindowWidth - 1);
         var height = Math.Max(1, Console.WindowHeight);
         var currentRevision = Volatile.Read(ref revision);
-        if (currentRevision == renderedRevision && width == lastWidth && height == lastHeight) return;
+        var pauseVisible = !paused || TerminalStyle.PauseVisible(Environment.TickCount64 - pauseStarted);
+        if (currentRevision == renderedRevision && width == lastWidth && height == lastHeight && pauseVisible == renderedPauseVisible) return;
         SyslogEntry[] snapshot;
         long count;
         lock (gate) { snapshot = paused ? frozen : entries.ToArray(); count = total; }
@@ -125,6 +134,7 @@ public sealed class TerminalView(Options options)
                 " F4 / S: Logstufen-Popup. F8 / C: Ansicht leeren.",
                 " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
                 " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
+                " Pos 1 / Ende: Erste bzw. letzte Nachricht anzeigen.",
                 " F10 / Q / Strg+C: Beenden. F1: Hilfe ein-/ausblenden.", "",
                 " Startoptionen:", " --host <IP>       Empfangsadresse (Standard 0.0.0.0)",
                 " --port <Port>     UDP-Port (Standard 514)",
@@ -170,6 +180,7 @@ public sealed class TerminalView(Options options)
             }
         }
         frame[height - 1] = Menu(width);
+        if (height > 1) frame[0] = TerminalStyle.HeaderSpans(rows[0].Text, paused, pauseVisible);
         if (sources.IsOpen)
         {
             sources.Resize(PopupMenu.VisibleRows(height));
@@ -185,6 +196,7 @@ public sealed class TerminalView(Options options)
         for (var y = 0; y < frame.Length; y++) frame[y] = TerminalStyle.GrayLines(frame[y]);
         screen.Present(frame, width);
         renderedRevision = currentRevision;
+        renderedPauseVisible = pauseVisible;
         lastWidth = width;
         lastHeight = height;
     }
