@@ -89,6 +89,8 @@ Unterstützt UDP-Syslog, RFC-3164-Header und RFC-5424-Version 1. Strukturierte R
 
 ## Größenrotation und Komprimierung
 
+Die Einstellungsdatei enthält automatisch gepflegte Kommentare zu jeder Funktion. Für Themes werden sämtliche zulässigen Namen aufgelistet; für numerische Einstellungen stehen Einheit, Wertebereich und Wirkung dabei. Vorhandene gültige YAML-Dateien erhalten diese Beschreibung beim nächsten Start, ohne ihre Werte oder eigene Kommentare zu verändern.
+
 Die Einstellungen stehen im YAML-Format in `kublog.settings.yaml` im gewählten Protokollverzeichnis, zum Beispiel:
 
 ```yaml

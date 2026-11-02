@@ -43,6 +43,12 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
             settings.ApplyMegabytes(document.MaxLogMegabytes);
             settings.Theme = CanonicalTheme(document.Theme);
             if (!yamlExists) settings.Save(settings.Megabytes, settings.Theme);
+            else
+            {
+                var existing = File.ReadAllText(path);
+                var documented = WithDocumentation(existing);
+                if (existing != documented) settings.WriteYaml(documented);
+            }
         }
         catch (Exception error) when (error is YamlException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
         { throw new InvalidDataException($"Ungueltige Einstellungen in {(yamlExists ? path : legacy)}.", error); }
@@ -65,19 +71,47 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
     private void Save(int value, string theme)
     {
         Validate(value);
+        WriteYaml(WithDocumentation(YamlWriter.Serialize(new SettingsDocument { MaxLogMegabytes = value, Theme = theme })));
+        ApplyMegabytes(value);
+        Theme = theme;
+    }
+
+    private void WriteYaml(string content)
+    {
         if (filePath is not null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
             var temporary = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, YamlWriter.Serialize(new SettingsDocument { MaxLogMegabytes = value, Theme = theme }));
+                File.WriteAllText(temporary, content);
                 File.Move(temporary, filePath, true);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
-        ApplyMegabytes(value);
-        Theme = theme;
+    }
+
+    private static string WithDocumentation(string yaml)
+    {
+        const string start = "# --- KubLog-Einstellungen ---";
+        const string end = "# --- Ende der Einstellungsbeschreibung ---";
+        if (yaml.StartsWith(start, StringComparison.Ordinal))
+        {
+            var endIndex = yaml.IndexOf(end, StringComparison.Ordinal);
+            if (endIndex >= 0) yaml = yaml[(endIndex + end.Length)..].TrimStart('\r', '\n');
+        }
+        return string.Join('\n', new[] {
+            start,
+            "# maxLogMegabytes: Maximale Groesse einer aktiven Logdatei je Absender-IP.",
+            "# Einheit: MB (1 MB = 1000000 Byte). Ganze Zahlen von 1 bis 100000; Standard: 100.",
+            "# Beim Erreichen der Grenze: GZIP-Archiv erstellen und eine neue Logdatei beginnen.",
+            "# Nachrichten werden nicht geteilt; die Rotation kann vor dem naechsten Datensatz erfolgen.",
+            "# Aenderbar im Programm ueber F5; gilt fuer alle Quellen und fuer CSV sowie TXT.",
+            "#",
+            "# theme: Farbschema der Oberflaeche; wird beim naechsten Start wiederhergestellt.",
+            "# Aenderbar ueber T, Auswahl mit Enter speichern; Standard ohne eigene Auswahl: Standard.",
+            "# Alle zulaessigen Werte:"
+        }.Concat(Themes.All.Select(theme => "#   - " + theme.Name)).Append(end)) + "\n" + yaml;
     }
 
     private static string CanonicalTheme(string? name)

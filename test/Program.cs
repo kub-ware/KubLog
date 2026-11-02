@@ -38,6 +38,9 @@ var tests = new (string Name, Func<Task> Run)[]
             var path = Path.Combine(directory, "kublog.settings.yaml");
             var yaml = File.ReadAllText(path);
             Equal(true, yaml.Contains("maxLogMegabytes: 250")); Equal(true, yaml.Contains("theme: Dracula"));
+            Equal(true, yaml.Contains("# maxLogMegabytes:")); Equal(true, yaml.Contains("1 bis 100000"));
+            Equal(true, yaml.Contains("# theme:"));
+            foreach (var theme in Themes.All) Equal(true, yaml.Contains("#   - " + theme.Name));
             Equal(false, File.Exists(Path.Combine(directory, "kublog.settings.json")));
             var restarted = LogSettings.Load(directory);
             Equal(250, restarted.Megabytes); Equal("Dracula", new TerminalView(Options.Parse([]), restarted).ThemeName);
@@ -46,6 +49,10 @@ var tests = new (string Name, Func<Task> Run)[]
             Equal(50, LogSettings.Load(directory).Megabytes); Equal("Rosé Pine", LogSettings.Load(directory).Theme);
             File.WriteAllText(path, "# manually edited YAML\nmaxLogMegabytes: 75\ntheme: 'Tokyo Night' # preferred palette\n");
             Equal("Tokyo Night", LogSettings.Load(directory).Theme); Equal(75, LogSettings.Load(directory).Megabytes);
+            var annotated = File.ReadAllText(path);
+            Equal(true, annotated.Contains("# manually edited YAML")); Equal(true, annotated.Contains("# preferred palette"));
+            Equal(true, annotated.Contains("# theme:"));
+            LogSettings.Load(directory); Equal(annotated, File.ReadAllText(path));
         }
         finally { Directory.Delete(directory, true); }
     })),
