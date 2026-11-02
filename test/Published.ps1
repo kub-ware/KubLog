@@ -2,6 +2,11 @@ param([Parameter(Mandatory)][string]$Executable, [ValidateSet('csv', 'txt')][str
 $ErrorActionPreference = 'Stop'
 $testDirectory = Join-Path ([IO.Path]::GetTempPath()) ('kublog-published-' + [guid]::NewGuid())
 $null = New-Item -ItemType Directory -Path $testDirectory
+$configDirectory = Join-Path $testDirectory 'logs'
+$exportDirectory = Join-Path $testDirectory 'exported logs'
+$null = New-Item -ItemType Directory -Path $configDirectory
+$yamlExport = $exportDirectory.Replace("'", "''")
+[IO.File]::WriteAllText((Join-Path $configDirectory 'kublog.settings.yaml'), "maxLogMegabytes: 100`ntheme: Standard`nexportPath: '$yamlExport'`n")
 $stdout = Join-Path $testDirectory 'stdout.txt'
 $stderr = Join-Path $testDirectory 'stderr.txt'
 $executablePath = (Resolve-Path -LiteralPath $Executable).Path
@@ -27,7 +32,7 @@ try {
         if ($process.HasExited) { throw "Application exited: $(Get-Content -LiteralPath $stderr -Raw)" }
         $null = $udp.Send($bytes, $bytes.Length, '127.0.0.1', 514)
         Start-Sleep -Milliseconds 200
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $testDirectory 'logs') -Filter "*.$Format" -ErrorAction SilentlyContinue)
+        $files = @(Get-ChildItem -LiteralPath $exportDirectory -Filter "*.$Format" -ErrorAction SilentlyContinue)
         foreach ($file in $files) {
             if (!$file.Name.StartsWith('kublog-127.0.0.1-')) { throw "Unexpected source log filename: $($file.Name)" }
             $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)

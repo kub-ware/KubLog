@@ -9,8 +9,10 @@ internal static class Program
     private static string Help => $"""
         KubLog {AppVersion.Current} - Syslog im Terminal (C# / .NET 10)
 
-        Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir logs] [--format csv|txt] [--plain]
+        Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir <Pfad>] [--format csv|txt] [--plain]
         Ausgabeformat: CSV (Standard) oder TXT, fuer Protokolldateien und --plain.
+        Export: exportPath in logs/kublog.settings.yaml; Standard ~ = Benutzerverzeichnis.
+        --log-dir <Pfad> ueberschreibt exportPath und verwendet Einstellungen aus diesem Ordner.
         UDP-Port 514 ist Standard. --host :: aktiviert IPv6 und IPv4 (Dual Stack).
         Menueleiste: F1 Hilfe | Space Pause | F3 Quelle | F4 Level | F5 Logs | F7 Suche | F8 Leeren | F10 Ende
         F3: Absender-IP mit Hoch/Runter waehlen, Enter anwenden, Escape abbrechen.
@@ -39,11 +41,13 @@ internal static class Program
         try
         {
             var options = Options.Parse(args);
-            Directory.CreateDirectory(options.LogDirectory);
+            var logSettings = LogSettings.Load(options.LogDirectory);
+            var exportDirectory = options.LogDirectorySpecified ? Path.GetFullPath(options.LogDirectory) : logSettings.ExportDirectory;
+            Directory.CreateDirectory(exportDirectory);
+            options = options with { LogDirectory = exportDirectory };
             using var server = new SyslogServer(options.Host, options.Port);
             Console.OutputEncoding = new UTF8Encoding(false);
             interactive = !options.Plain && !Console.IsInputRedirected && !Console.IsOutputRedirected;
-            var logSettings = LogSettings.Load(options.LogDirectory);
             var view = new TerminalView(options, logSettings);
             if (interactive)
             {

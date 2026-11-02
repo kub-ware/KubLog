@@ -5,7 +5,8 @@ namespace KubLog;
 
 public enum LogFormat { Csv, Txt }
 
-public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool Plain, LogFormat Format = LogFormat.Csv)
+public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool Plain, LogFormat Format = LogFormat.Csv,
+    bool LogDirectorySpecified = false)
 {
     public static Options Parse(string[] args)
     {
@@ -14,6 +15,7 @@ public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool
         var directory = "logs";
         var plain = false;
         var format = LogFormat.Csv;
+        var directorySpecified = false;
         for (var i = 0; i < args.Length; i++)
         {
             var arg = args[i];
@@ -43,9 +45,10 @@ public sealed record Options(IPAddress Host, int Port, string LogDirectory, bool
                 case "--log-dir":
                     if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Protokollverzeichnis darf nicht leer sein.");
                     directory = value;
+                    directorySpecified = true;
                     break;
             }
         }
-        return new Options(host, port, directory, plain, format);
+        return new Options(host, port, directory, plain, format, directorySpecified);
     }
 }

@@ -40,7 +40,7 @@ Die Capability erlaubt ausschließlich das Binden niedriger Ports. Sie gilt für
 ./KubLog --help
 ```
 
-Bei Ausführung über das SDK Optionen hinter `--` übergeben, beispielsweise `dotnet run --project KubLog.csproj -- --port 5514`. Port 5514 ist eine ausdrücklich wählbare Alternative; Standard bleibt 514. `--host ::` aktiviert IPv6 mit IPv4-Dual-Stack. Das Protokollverzeichnis muss für den Benutzer beschreibbar sein und wird bei Bedarf erstellt; Standard ist `logs` im Arbeitsverzeichnis.
+Bei Ausführung über das SDK Optionen hinter `--` übergeben, beispielsweise `dotnet run --project KubLog.csproj -- --port 5514`. Port 5514 ist eine ausdrücklich wählbare Alternative; Standard bleibt 514. `--host ::` aktiviert IPv6 mit IPv4-Dual-Stack. Das Protokollverzeichnis muss für den Benutzer beschreibbar sein und wird bei Bedarf erstellt; Ohne eigene Vorgabe wird im Benutzerverzeichnis gespeichert (`exportPath: "~"`); die Konfiguration liegt standardmäßig unter `logs` im Arbeitsverzeichnis.
 
 ## Bedienung
 
@@ -67,11 +67,22 @@ Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die An
 
 ## Protokolle
 
+Der Exportpfad wird in `logs/kublog.settings.yaml` eingestellt. Standard ist das Benutzerverzeichnis des angemeldeten Benutzers:
+
+```yaml
+# ~ wird plattformgerecht aufgeloest: Windows C:\Users\Name, Linux /home/name.
+exportPath: "~"
+```
+
+Eigene Pfade sind ebenfalls möglich. Windows: `exportPath: 'D:\Syslog'`; Linux: `exportPath: '/var/log/kublog'`. `~/Syslog` verwendet unter beiden Systemen einen Unterordner des Benutzerverzeichnisses. Relative Pfade beziehen sich auf den Ordner der YAML-Datei. Fehlende Zielordner werden angelegt; der Benutzer benötigt Schreibrechte. Änderungen gelten ab dem nächsten Start.
+
+Die Einstellungsdatei bleibt unabhängig vom Exportziel standardmäßig in `logs` im Arbeitsverzeichnis. Falls `--log-dir <Pfad>` angegeben wird, hat dieser Pfad Vorrang vor `exportPath`; zur Kompatibilität werden dann auch die Einstellungen aus diesem Ordner geladen.
+
 Die Quellenauswahl unterscheidet Absender anhand ihrer **IP-Adresse** (IPv4/IPv6). Zusätzlich zeigt sie den zuletzt empfangenen Syslog-Hostnamen und die Zahl der seit Programmstart empfangenen Nachrichten je Quelle an. Neue Absender erscheinen automatisch. Die gewählte Quelle steht oben in der Statuszeile; Text- und Schweregradfilter gelten zusätzlich. Auch die dynamischen Feldspalten richten sich nach dieser Quelle. Empfang und CSV-/TXT-Protokollierung laufen immer für **alle** Quellen weiter. Die Auswahl filtert ausschließlich den gemeinsamen Anzeigepuffer mit den letzten 2000 Nachrichten; bereits aus dem Puffer verdrängte Nachrichten bleiben in den Dateien erhalten.
 
 Nachrichten wie `log_id="123" action="allow" srcip="192.0.2.10"` werden in der TUI automatisch als Tabelle dargestellt: `Zeit`, `Quelle`, `Level`, die erkannten Feldnamen und `Nachricht`. Auch leere Werte wie `log_id=""`, Werte mit Leerzeichen und unquotierte Werte wie `count=42` werden erkannt. Unterschiedliche Nachrichten dürfen unterschiedliche Felder haben; fehlende Werte bleiben leer. Bis zu 64 Feldspalten aus dem aktuellen Anzeigepuffer werden zusammengeführt. Die Spaltenüberschrift bleibt beim vertikalen Blättern oben stehen. Die vollständige Nachricht bleibt in der letzten Spalte und in den CSV-/TXT-Dateien erhalten.
 
-Jede **Absender-IP erhält eine eigene Datei pro UTC-Tag**. Standard ist CSV, beispielsweise `logs/kublog-192.0.2.10-2026-11-02.csv`. Mit `--format txt` entsteht stattdessen `logs/kublog-192.0.2.10-2026-11-02.txt`. In IPv6-Adressen werden Doppelpunkte für plattformverträgliche Dateinamen durch Unterstriche ersetzt, etwa `kublog-2001_db8__1-2026-11-02.csv`. Die Zuordnung verwendet die tatsächliche Absender-IP und bleibt auch bei wechselnden oder identischen Hostnamen eindeutig.
+Jede **Absender-IP erhält eine eigene Datei pro UTC-Tag**. Standard ist CSV, beispielsweise `<Exportpfad>/kublog-192.0.2.10-2026-11-02.csv`. Mit `--format txt` entsteht stattdessen `<Exportpfad>/kublog-192.0.2.10-2026-11-02.txt`. In IPv6-Adressen werden Doppelpunkte für plattformverträgliche Dateinamen durch Unterstriche ersetzt, etwa `kublog-2001_db8__1-2026-11-02.csv`. Die Zuordnung verwendet die tatsächliche Absender-IP und bleibt auch bei wechselnden oder identischen Hostnamen eindeutig.
 
 Vorhandene Dateien werden fortgeschrieben; jede CSV-Datei erhält genau eine Kopfzeile. Beim Tageswechsel wird pro Quelle eine neue Datei begonnen. Auch nicht ausgewählte Quellen werden in ihre eigenen Dateien geschrieben. Bereits vorhandene gemeinsame CSV-/TXT-Dateien und ältere JSONL-Protokolle bleiben erhalten. Es werden höchstens 64 Dateien gleichzeitig offen gehalten; weitere Quellen werden weiterhin protokolliert, ihre Dateien werden bei Bedarf erneut geöffnet. Die umgeleitete Standardausgabe (`--plain > ...`) bleibt ein gemeinsamer Stream mit einer Quellenspalte.
 
@@ -92,9 +103,10 @@ Unterstützt UDP-Syslog, RFC-3164-Header und RFC-5424-Version 1. Strukturierte R
 
 Die Einstellungsdatei enthält automatisch gepflegte Kommentare zu jeder Funktion. Für Themes werden sämtliche zulässigen Namen aufgelistet; für numerische Einstellungen stehen Einheit, Wertebereich und Wirkung dabei. Vorhandene gültige YAML-Dateien erhalten diese Beschreibung beim nächsten Start, ohne ihre Werte oder eigene Kommentare zu verändern.
 
-Die Einstellungen stehen im YAML-Format in `kublog.settings.yaml` im gewählten Protokollverzeichnis, zum Beispiel:
+Die Einstellungen stehen im YAML-Format in `kublog.settings.yaml` im Konfigurationsverzeichnis (standardmäßig `logs`), zum Beispiel:
 
 ```yaml
+exportPath: "~"
 maxLogMegabytes: 100
 theme: Dracula
 ```
@@ -105,7 +117,7 @@ Jede Quelldatei wird standardmäßig bei **100 MB** rotiert (1 MB = 1000000 Byte
 
 Archive sind GZIP-Dateien mit fortlaufender Nummer, beispielsweise `kublog-192.0.2.10-2026-11-02-000001.csv.gz` oder `.txt.gz`. Die aktive Datei behält ihren bisherigen Namen. Auch über Neustarts werden bestehende Archive nicht überschrieben. CSV-Dateien und CSV-Archive enthalten jeweils ihre eigene Kopfzeile. Die ursprüngliche Datei wird erst entfernt, nachdem die Komprimierung vollständig abgeschlossen und das Archiv übernommen wurde. Bei Schreib- oder Komprimierungsfehlern meldet KubLog den Fehler und beendet den Empfänger.
 
-Mit **F5 → Logs** lässt sich die Grenze während des Betriebs ändern. Sie gilt für alle Quellen und wird unter `logs/kublog.settings.yaml` (bzw. im gewählten Protokollverzeichnis) gespeichert und beim nächsten Start geladen. Eine niedrigere Grenze wird je Quelle beim nächsten Schreibvorgang berücksichtigt. Empfang und Protokollierung sind von der ausgewählten Ansichtsquelle unabhängig.
+Mit **F5 → Logs** lässt sich die Grenze während des Betriebs ändern. Sie gilt für alle Quellen und wird unter `logs/kublog.settings.yaml` (bei `--log-dir` im dort angegebenen Ordner) gespeichert und beim nächsten Start geladen. Eine niedrigere Grenze wird je Quelle beim nächsten Schreibvorgang berücksichtigt. Empfang und Protokollierung sind von der ausgewählten Ansichtsquelle unabhängig.
 
 ## Testnachricht
 

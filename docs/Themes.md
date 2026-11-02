@@ -14,7 +14,7 @@ Ist der Theme-Name in der YAML-Datei falsch, wird vorläufig Standard verwendet.
 6. Tokyo Night (Night)
 7. Gruvbox (Dark / Medium)
 
-Hoch/Runter, Bild auf/ab und Pos 1/Ende bewegen die Auswahl. Enter übernimmt das Theme und speichert es in `kublog.settings.yaml` im Protokollverzeichnis. Beim nächsten Start wird es automatisch geladen. Escape oder T schließt das Popup ohne Änderung. Der aktuelle Name steht in der Statuszeile. Ohne gespeicherte Auswahl ist Standard aktiv. Während einer Suche wird T als Suchtext eingegeben. Auch aus anderen Popups kann T die Theme-Auswahl öffnen; nach dem Schließen bleibt die vorherige Auswahl erhalten.
+Hoch/Runter, Bild auf/ab und Pos 1/Ende bewegen die Auswahl. Enter übernimmt das Theme und speichert es in `kublog.settings.yaml` im Konfigurationsverzeichnis (standardmäßig `logs`). Beim nächsten Start wird es automatisch geladen. Escape oder T schließt das Popup ohne Änderung. Der aktuelle Name steht in der Statuszeile. Ohne gespeicherte Auswahl ist Standard aktiv. Während einer Suche wird T als Suchtext eingegeben. Auch aus anderen Popups kann T die Theme-Auswahl öffnen; nach dem Schließen bleibt die vorherige Auswahl erhalten.
 
 Die zusätzlichen Themes sind KubLog-Anpassungen der folgenden Originalpaletten. Hintergrund, Text, Linien, Logstufen, Auswahl, Menü und Popups werden gemeinsam eingefärbt. Die rote Pause-Anzeige verwendet den Rotton des jeweiligen Themes. Das Standard-Theme bleibt bei den bisherigen Terminalfarben.
 

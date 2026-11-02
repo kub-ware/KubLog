@@ -7,6 +7,52 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Export default resolves to the native user directory and supports portable home paths", () => Check(() => {
+        Equal(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), ExportPaths.UserDirectory());
+        Equal(ExportPaths.UserDirectory(), ExportPaths.Resolve("~"));
+        Equal(Path.Combine(ExportPaths.UserDirectory(), "Syslog"), ExportPaths.Resolve("~/Syslog"));
+        Equal(Path.Combine(ExportPaths.UserDirectory(), "Syslog"), ExportPaths.Resolve("~\\Syslog"));
+        Throws<ArgumentException>(() => ExportPaths.Resolve(" "));
+        if (!OperatingSystem.IsWindows()) Throws<ArgumentException>(() => ExportPaths.Resolve("C:\\Users\\Name\\Logs"));
+    })),
+    ("Export path is documented, persists and is preserved by theme and size changes", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var settings = LogSettings.Load(directory);
+            Equal("~", settings.ExportPath); Equal(ExportPaths.UserDirectory(), settings.ExportDirectory);
+            var path = Path.Combine(directory, "kublog.settings.yaml");
+            Equal(true, File.ReadAllText(path).Contains("exportPath: \"~\""));
+            Equal(true, File.ReadAllText(path).Contains("# exportPath:"));
+            settings.SaveExportPath("exported files"); settings.SaveTheme("Dracula"); settings.SaveMegabytes(250);
+            var restarted = LogSettings.Load(directory);
+            Equal("exported files", restarted.ExportPath);
+            Equal(Path.Combine(directory, "exported files"), restarted.ExportDirectory);
+            Equal("Dracula", restarted.Theme); Equal(250, restarted.Megabytes);
+            var absolute = Path.Combine(directory, "more logs");
+            settings.SaveExportPath(absolute); Equal(absolute, LogSettings.Load(directory).ExportDirectory);
+            Equal(true, Options.Parse(["--log-dir", absolute]).LogDirectorySpecified);
+            Equal(false, Options.Parse([]).LogDirectorySpecified);
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
+    ("Existing block and flow YAML gain exportPath without losing values or comments", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "kublog.settings.yaml");
+            foreach (var yaml in new[] { "# own comment\nmaxLogMegabytes: 250\ntheme: Dracula\n", "{maxLogMegabytes: 250, theme: Dracula} # own comment\n", "# own comment\n" })
+            {
+                File.WriteAllText(path, yaml);
+                var settings = LogSettings.Load(directory);
+                Equal("~", settings.ExportPath); Equal(ExportPaths.UserDirectory(), settings.ExportDirectory);
+                var updated = File.ReadAllText(path); Equal(true, updated.Contains("# own comment"));
+                var reloaded = LogSettings.Load(directory); Equal(updated, File.ReadAllText(path));
+                Equal(settings.Megabytes, reloaded.Megabytes); Equal(settings.Theme, reloaded.Theme);
+            }
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
     ("Theme popup applies choices with Enter and preserves Standard colors", () => Check(() => {
         Equal(7, Themes.All.Count); Equal("Standard", Themes.All[0].Name);
         var original = new TerminalSpan("Default colors", ConsoleColor.White, ConsoleColor.DarkBlue);
@@ -78,10 +124,11 @@ var tests = new (string Name, Func<Task> Run)[]
         try
         {
             var settings = LogSettings.Load(directory); var picker = new ThemePicker(settings);
+            var beforeCancel = File.ReadAllText(Path.Combine(directory, "kublog.settings.yaml"));
             picker.Open(); picker.Resize(3); picker.Handle(ConsoleKey.End);
             Equal(6, picker.Cursor); Equal(4, picker.FirstRow);
             picker.Handle(ConsoleKey.Escape); Equal("Standard", settings.Theme);
-            Equal(false, File.Exists(Path.Combine(directory, "kublog.settings.yaml")));
+            Equal(beforeCancel, File.ReadAllText(Path.Combine(directory, "kublog.settings.yaml")));
             picker.Open(); picker.Handle(ConsoleKey.DownArrow); picker.Handle(ConsoleKey.Enter);
             Equal("Catppuccin Mocha", LogSettings.Load(directory).Theme);
             picker.Open(); Equal(1, picker.Cursor); picker.Handle(ConsoleKey.T); Equal(false, picker.IsOpen);

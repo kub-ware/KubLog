@@ -160,7 +160,7 @@ public sealed class TerminalView
                 " Startoptionen:", " --host <IP>       Empfangsadresse (Standard 0.0.0.0)",
                 " --port <Port>     UDP-Port (Standard 514)",
                 " --format csv|txt  Dateiformat (Standard CSV)",
-                " --log-dir <Pfad>  Protokollverzeichnis (Standard logs)",
+                " --log-dir <Pfad>  Exportpfad ueberschreiben (sonst YAML / Home)",
                 " --plain           CSV/TXT-Ausgabe ohne TUI", " --help            Kommandozeilenhilfe"];
             rows.AddRange(helpRows.Select(text => (text, ConsoleColor.Gray)));
         }
