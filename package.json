@@ -1,0 +1,9 @@
+{
+  "name": "kublog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Syslog-Empfaenger mit interaktiver Terminalansicht",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node src/cli.js", "test": "node --test" }
+}
