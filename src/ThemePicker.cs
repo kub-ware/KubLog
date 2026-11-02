@@ -6,6 +6,9 @@ public sealed class ThemePicker(LogSettings settings)
     public int Cursor { get; private set; }
     public int FirstRow { get; private set; }
     public string Error { get; private set; } = "";
+    public string? InvalidName => settings.InvalidThemeName;
+    public string PreviewTheme => IsOpen ? Themes.All[Cursor].Name : settings.Theme;
+    public string SavedTheme => settings.Theme;
     private int pageSize = 7;
 
     public void Open()

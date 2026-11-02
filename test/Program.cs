@@ -17,6 +17,7 @@ var tests = new (string Name, Func<Task> Run)[]
             view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false));
             Equal(Themes.All[i - 1].Name, view.ThemeName);
             view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false));
+            Equal(Themes.All[i].Name, view.ThemeName);
             view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
             Equal(Themes.All[i].Name, view.ThemeName);
             var themed = Themes.All[i].Apply(original);
@@ -96,7 +97,7 @@ var tests = new (string Name, Func<Task> Run)[]
         try
         {
             var path = Path.Combine(directory, "kublog.settings.yaml");
-            foreach (var invalid in new[] { "theme: [broken", "maxLogMegabytes: 0\n", "theme: Unknown\n", "theme: Dracula\ntheme: Gruvbox\n" })
+            foreach (var invalid in new[] { "theme: [broken", "maxLogMegabytes: 0\n", "theme: Dracula\ntheme: Gruvbox\n" })
             {
                 File.WriteAllText(path, invalid);
                 Throws<InvalidDataException>(() => LogSettings.Load(directory));
@@ -104,6 +105,42 @@ var tests = new (string Name, Func<Task> Run)[]
             }
         }
         finally { Directory.Delete(directory, true); }
+    })),
+    ("Invalid theme uses Standard and automatically opens correction without losing other settings", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "kublog.settings.yaml");
+            File.WriteAllText(path, "maxLogMegabytes: 250\ntheme: Draculla\n");
+            var settings = LogSettings.Load(directory);
+            Equal("Standard", settings.Theme); Equal("Draculla", settings.InvalidThemeName); Equal(250, settings.Megabytes);
+            var view = new TerminalView(Options.Parse([]), settings);
+            Equal(true, view.ThemeSelectionOpen); Equal("Standard", view.ThemeName);
+            view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false));
+            Equal("Catppuccin Mocha", view.ThemeName); Equal("Standard", settings.Theme);
+            view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+            Equal(false, view.ThemeSelectionOpen); Equal(null, settings.InvalidThemeName);
+            Equal("Catppuccin Mocha", LogSettings.Load(directory).Theme); Equal(250, LogSettings.Load(directory).Megabytes);
+            foreach (var value in new[] { "''", "null", "Nonexistent" })
+            {
+                File.WriteAllText(path, "maxLogMegabytes: 250\ntheme: " + value + "\n");
+                var fallback = LogSettings.Load(directory);
+                Equal("Standard", fallback.Theme); Equal(true, fallback.InvalidThemeName is not null);
+                Equal(250, fallback.Megabytes);
+            }
+            File.WriteAllText(path, "theme: dracula\n");
+            Equal("Dracula", LogSettings.Load(directory).Theme); Equal(null, LogSettings.Load(directory).InvalidThemeName);
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
+    ("Theme preview is temporary until confirmed and Escape restores the saved palette", () => Check(() => {
+        var settings = new LogSettings(); settings.SaveTheme("Dracula");
+        var view = new TerminalView(Options.Parse([]), settings);
+        view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false));
+        view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false));
+        Equal("Rosé Pine", view.ThemeName); Equal("Dracula", settings.Theme);
+        view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.Escape, false, false, false));
+        Equal("Dracula", view.ThemeName); Equal("Dracula", settings.Theme);
     })),
     ("Each theme keeps selected rows distinct and theme changes repaint cached rows", () => Check(() => {
         var normal = new TerminalSpan("text", ConsoleColor.White, ConsoleColor.Black);

@@ -15,6 +15,7 @@ public sealed class TerminalView
         logSettings = settings ?? new LogSettings();
         rotation = new RotationEditor(logSettings);
         themePicker = new ThemePicker(logSettings);
+        if (logSettings.InvalidThemeName is not null) themePicker.Open();
     }
     private readonly object gate = new();
     private readonly Queue<SyslogEntry> entries = new();
@@ -31,8 +32,9 @@ public sealed class TerminalView
     private readonly FieldTable table = new();
     private readonly SourcePicker sources = new();
     private readonly TerminalScreen screen = new();
-    private int themeIndex => Math.Max(0, Themes.IndexOf(logSettings.Theme));
-    public string ThemeName => Themes.All[themeIndex].Name;
+    private int themeIndex => Math.Max(0, Themes.IndexOf(ThemeName));
+    public string ThemeName => themePicker.PreviewTheme;
+    public bool ThemeSelectionOpen => themePicker.IsOpen;
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
 
@@ -219,9 +221,13 @@ public sealed class TerminalView
         if (themePicker.IsOpen)
         {
             themePicker.Resize(PopupMenu.VisibleRows(height));
-            PopupMenu.Overlay(frame, width, "Themes", themePicker.Error.Length > 0 ? themePicker.Error : "Enter: uebernehmen und speichern; Escape: abbrechen",
-                Themes.All.Select(theme => $" {theme.Name}{(theme.Name == ThemeName ? "  [aktiv]" : "")}").ToArray(),
-                themePicker.Cursor, themePicker.FirstRow, 62);
+            var warning = themePicker.InvalidName;
+            var heading = themePicker.Error.Length > 0 ? themePicker.Error : warning is not null
+                ? $"Falscher Theme-Name: {warning}. Standard als Ersatz."
+                : "Vorschau: Pfeile; Enter: speichern; Escape: zurueck";
+            PopupMenu.Overlay(frame, width, warning is null ? "Themes" : "Theme-Fehler / Auswahl", heading,
+                Themes.All.Select(theme => $" {theme.Name}{(theme.Name == themePicker.SavedTheme ? "  [ausgewaehlt]" : "")}").ToArray(),
+                themePicker.Cursor, themePicker.FirstRow, warning is null ? 62 : 76);
         }
         for (var y = 0; y < frame.Length; y++)
             frame[y] = TerminalStyle.GrayLines(frame[y]).Select(Themes.All[themeIndex].Apply).ToArray();

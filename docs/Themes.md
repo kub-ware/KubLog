@@ -1,5 +1,9 @@
 # Themes
 
+Beim Bewegen des Cursors wird das gesamte Fenster einschließlich Kopfzeile, Tabelle, Menü und Popups sofort als Vorschau eingefärbt. Enter speichert diese Auswahl; Escape oder T stellt das zuvor gewählte Farbschema wieder her.
+
+Ist der Theme-Name in der YAML-Datei falsch, wird vorläufig Standard verwendet. Die Anwendung bleibt lauffähig und öffnet die Theme-Auswahl automatisch als Fehlerdialog: Der falsche Name wird angezeigt, alle gültigen Optionen stehen direkt zur Auswahl. Enter korrigiert und speichert die Einstellung. Andere Werte wie die Loggrößengrenze werden beibehalten. Wird die Auswahl abgebrochen, gilt Standard für diesen Lauf; die YAML-Datei wird erst durch eine bestätigte Einstellung korrigiert. Im nicht interaktiven Modus steht die Fehlermeldung auf stderr.
+
 `T` öffnet das Theme-Popup mit diesen Optionen:
 
 1. Standard (das bisherige KubLog-Farbschema)

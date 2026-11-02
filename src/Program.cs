@@ -53,6 +53,8 @@ internal static class Program
             }
             else
             {
+                if (logSettings.InvalidThemeName is string invalidTheme)
+                    Console.Error.WriteLine($"KubLog: Falscher Theme-Name '{Syslog.Safe(invalidTheme)}'. Standard wird verwendet.");
                 Console.Error.WriteLine($"KubLog lauscht auf UDP {server.Endpoint}; Logs: {options.LogDirectory}; Format: {options.Format}");
                 if (options.Format == LogFormat.Csv) Console.WriteLine(LogOutput.CsvHeader);
             }

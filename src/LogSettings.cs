@@ -12,6 +12,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
     public long MaximumBytes => Interlocked.Read(ref maximum);
     public int Megabytes => (int)(MaximumBytes / BytesPerMegabyte);
     public string Theme { get; private set; } = "Standard";
+    public string? InvalidThemeName { get; private set; }
     private static readonly ISerializer YamlWriter = new SerializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
     private static readonly IDeserializer YamlReader = new DeserializerBuilder()
@@ -41,9 +42,20 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
                 if (json.RootElement.TryGetProperty("theme", out var theme)) document.Theme = theme.GetString() ?? "Standard";
             }
             settings.ApplyMegabytes(document.MaxLogMegabytes);
-            settings.Theme = CanonicalTheme(document.Theme);
-            if (!yamlExists) settings.Save(settings.Megabytes, settings.Theme);
-            else
+            var themeIndex = Themes.IndexOf(document.Theme);
+            if (themeIndex < 0)
+            {
+                settings.Theme = "Standard";
+                settings.InvalidThemeName = string.IsNullOrWhiteSpace(document.Theme) ? "(leer)" : document.Theme;
+            }
+            else settings.Theme = Themes.All[themeIndex].Name;
+            if (!yamlExists)
+            {
+                var warning = settings.InvalidThemeName;
+                settings.Save(settings.Megabytes, settings.Theme);
+                settings.InvalidThemeName = warning;
+            }
+            else if (settings.InvalidThemeName is null)
             {
                 var existing = File.ReadAllText(path);
                 var documented = WithDocumentation(existing);
@@ -74,6 +86,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
         WriteYaml(WithDocumentation(YamlWriter.Serialize(new SettingsDocument { MaxLogMegabytes = value, Theme = theme })));
         ApplyMegabytes(value);
         Theme = theme;
+        InvalidThemeName = null;
     }
 
     private void WriteYaml(string content)
@@ -109,6 +122,7 @@ public sealed class LogSettings(long maximumBytes = 100_000_000, string? filePat
             "# Aenderbar im Programm ueber F5; gilt fuer alle Quellen und fuer CSV sowie TXT.",
             "#",
             "# theme: Farbschema der Oberflaeche; wird beim naechsten Start wiederhergestellt.",
+            "# Bei unbekanntem Namen: Standard verwenden und die Theme-Auswahl mit Fehlermeldung oeffnen.",
             "# Aenderbar ueber T, Auswahl mit Enter speichern; Standard ohne eigene Auswahl: Standard.",
             "# Alle zulaessigen Werte:"
         }.Concat(Themes.All.Select(theme => "#   - " + theme.Name)).Append(end)) + "\n" + yaml;
