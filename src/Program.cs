@@ -16,6 +16,7 @@ internal static class Program
         F3: Absender-IP mit Hoch/Runter waehlen, Enter anwenden, Escape abbrechen.
         F4: Logstufen-Popup oeffnen; Enter uebernimmt, Escape verwirft die Auswahl.
         F5: Log-Rotation einstellen (Standard 100 MB); alte Dateien werden als GZIP archiviert.
+        T: Zwischen Standard und sechs zusaetzlichen Themes wechseln.
         Alternativ: P Pause | / Filter | S Schweregrad | C Ansicht leeren | Q Beenden
         Pfeile: Zeile hoch/runter, Feldspalte links/rechts. Bild auf/ab: Eine Seite.
         Pos 1 / Ende: An den Anfang bzw. ans Ende der Nachrichtenliste springen.

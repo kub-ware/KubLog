@@ -29,6 +29,8 @@ public sealed class TerminalView
     private readonly FieldTable table = new();
     private readonly SourcePicker sources = new();
     private readonly TerminalScreen screen = new();
+    private int themeIndex;
+    public string ThemeName => Themes.All[themeIndex].Name;
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
 
@@ -49,6 +51,7 @@ public sealed class TerminalView
         Interlocked.Increment(ref revision);
         if (key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control)) return false;
         if (key.Key == ConsoleKey.F10) return false;
+        if (key.Key == ConsoleKey.T && !editing) { themeIndex = Themes.Next(themeIndex); return true; }
         if (rotation.IsOpen) { rotation.Handle(key); return true; }
         if (sources.IsOpen)
         {
@@ -144,6 +147,7 @@ public sealed class TerminalView
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Logstufen-Popup. F8 / C: Ansicht leeren.",
                 " F5: Loggroesse in MB und GZIP-Rotation einstellen.",
+                " T: Theme wechseln (Standard und sechs weitere Paletten).",
                 " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
                 " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
                 " Pos 1 / Ende: Erste bzw. letzte Nachricht anzeigen.",
@@ -164,7 +168,7 @@ public sealed class TerminalView
         var bodyHeight = Math.Max(0, height - 2);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add((table.Active && !help ? table.EmptyLine() : "", ConsoleColor.Gray));
-        rows.Add(($" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {Syslog.Severities[maxSeverity]}+ | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
+        rows.Add(($" Theme: {ThemeName} | Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {Syslog.Severities[maxSeverity]}+ | {(viewport.Following ? "Folgen" : "Blaettern")}", ConsoleColor.Gray));
         var frame = new TerminalSpan[height][];
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
@@ -209,7 +213,8 @@ public sealed class TerminalView
             PopupMenu.Overlay(frame, width, "Log-Rotation", "Maximale Dateigroesse je Quelle (1 MB = 1000000 Byte)",
                 [$" Groesse: {rotation.Draft}_ MB", " Bei Erreichen: GZIP-Archiv und neue Logdatei.",
                  " Gilt fuer alle Quellen; wird dauerhaft gespeichert.", rotation.Error.Length > 0 ? " " + rotation.Error : " Enter speichern, Escape abbrechen."], 0, 0, 70);
-        for (var y = 0; y < frame.Length; y++) frame[y] = TerminalStyle.GrayLines(frame[y]);
+        for (var y = 0; y < frame.Length; y++)
+            frame[y] = TerminalStyle.GrayLines(frame[y]).Select(Themes.All[themeIndex].Apply).ToArray();
         screen.Present(frame, width);
         renderedRevision = currentRevision;
         renderedPauseVisible = pauseVisible;
@@ -220,21 +225,28 @@ public sealed class TerminalView
     private TerminalSpan[] Menu(int width)
     {
         (string Key, string Label, string Short)[] actions = rotation.IsOpen
-            ? [("0-9", "MB", "MB"), ("Enter", "Speichern", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
+            ? [("0-9", "MB", "MB"), ("Enter", "Speichern", "OK"), ("Esc", "Abbrechen", "Abbr."), ("T", "Themes", "T"), ("F10", "Ende", "Q")]
             : sources.IsOpen || severity.IsOpen
-            ? [("↑↓", sources.IsOpen ? "Quelle" : "Logstufe", "Wahl"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
+            ? [("↑↓", sources.IsOpen ? "Quelle" : "Logstufe", "Wahl"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("T", "Themes", "T"), ("F10", "Ende", "Q")]
             : editing
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
             : [("F1", help ? "Zurueck" : "Hilfe", "?"), (width < 88 ? "Spc" : "Space", paused ? "Weiter" : "Pause", "P"),
-               ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F5", "Logs", "Logs"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
+               ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F5", "Logs", "Logs"), ("T", "Themes", "T"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
+        var labels = actions.Select(action => action.Label).ToArray();
+        int Required() => actions.Select((action, i) => action.Key.Length + 1 + labels[i].Length).Sum();
+        foreach (var i in Enumerable.Range(0, actions.Length).OrderByDescending(i => labels[i].Length))
+            if (Required() > width && actions[i].Short.Length < labels[i].Length) labels[i] = actions[i].Short;
+        var extra = Math.Max(0, width - Required());
+        var used = 0;
         var spans = new List<TerminalSpan>();
         for (var i = 0; i < actions.Length; i++)
         {
-            var cellWidth = width / actions.Length + (i < width % actions.Length ? 1 : 0);
+            var cellWidth = Math.Min(width - used, actions[i].Key.Length + 1 + labels[i].Length + extra / actions.Length + (i < extra % actions.Length ? 1 : 0));
+            used += cellWidth;
             var keyWidth = Math.Min(cellWidth, actions[i].Key.Length);
             spans.Add(new TerminalSpan(Fit(actions[i].Key, keyWidth), ConsoleColor.White, ConsoleColor.Black));
             var labelWidth = cellWidth - keyWidth;
-            var label = actions[i].Label.Length + 1 <= labelWidth ? actions[i].Label : actions[i].Short;
+            var label = labels[i];
             spans.Add(new TerminalSpan(Fit(" " + label, labelWidth), ConsoleColor.White, ConsoleColor.DarkBlue));
         }
         return spans.ToArray();

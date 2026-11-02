@@ -52,6 +52,7 @@ Die dunkelblaue Funktionstastenleiste steht wie bei Midnight Commander fest in d
 - `F7` oder `/`: Suchfeld zwischen Kopfzeile und Tabellenüberschriften öffnen. Graue horizontale Linien begrenzen es oben und unten. Enter wendet den Filter an, Escape verwirft die Eingabe. Bei aktivem Filter bleibt das Suchfeld sichtbar; eine leere bestätigte Suche entfernt den Filter und blendet das Feld aus.
 - `F4` oder `S`: Popup zur Auswahl der Logstufe öffnen. Hoch/Runter wählt, Enter übernimmt, Escape verwirft die Änderung. Angezeigt werden die gewählte Stufe und dringendere Meldungen; unbekannte Schweregrade bleiben sichtbar.
 - `F5`: Log-Rotation einstellen. Neue Grenze in MB eingeben, mit Enter speichern oder mit Escape abbrechen. Standard: **100 MB**; erlaubt: 1 bis 100000 MB.
+- `T`: Themes durchschalten: Standard → Catppuccin Mocha → Dracula → Rosé Pine → Everforest → Tokyo Night → Gruvbox → Standard. Der aktuelle Name steht in der Statuszeile. Das bisherige Farbschema bleibt beim Start Standard; während der Suche schreibt T in das Suchfeld. Details und Originalpaletten stehen in [docs/Themes.md](docs/Themes.md).
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
 - `Links` / `Rechts`: Bei strukturierten Nachrichten zur vorherigen/nächsten Feldspalte wechseln; die aktive Spaltenüberschrift wird hervorgehoben und bei Bedarf ins Bild geschoben. Bei reinem Freitext horizontal um ein Zeichen verschieben.

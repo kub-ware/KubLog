@@ -7,6 +7,42 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Themes cycle through six palettes and return to the unchanged Standard", () => Check(() => {
+        Equal(7, Themes.All.Count); Equal("Standard", Themes.All[0].Name);
+        var original = new TerminalSpan("Default colors", ConsoleColor.White, ConsoleColor.DarkBlue);
+        Equal(original, Themes.All[0].Apply(original));
+        var view = new TerminalView(Options.Parse([]));
+        for (var i = 1; i < Themes.All.Count; i++)
+        {
+            view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false));
+            Equal(Themes.All[i].Name, view.ThemeName);
+            var themed = Themes.All[i].Apply(original);
+            Equal(original.Text, themed.Text); Equal(true, themed.ForegroundRgb.HasValue);
+            Equal(true, themed.BackgroundRgb.HasValue);
+        }
+        view.Handle(new ConsoleKeyInfo('T', ConsoleKey.T, true, false, false)); Equal("Standard", view.ThemeName);
+        view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.F7, false, false, false));
+        view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false)); Equal("Standard", view.ThemeName);
+    })),
+    ("Each theme keeps selected rows distinct and theme changes repaint cached rows", () => Check(() => {
+        var normal = new TerminalSpan("text", ConsoleColor.White, ConsoleColor.Black);
+        var selected = new TerminalSpan("text", ConsoleColor.Black, ConsoleColor.Gray);
+        var popup = new TerminalSpan("text", ConsoleColor.White, ConsoleColor.DarkBlue);
+        foreach (var theme in Themes.All.Skip(1))
+        {
+            Equal(false, theme.Apply(normal).BackgroundRgb == theme.Apply(selected).BackgroundRgb);
+            Equal(false, theme.Apply(popup).BackgroundRgb == theme.Apply(selected).BackgroundRgb);
+            Equal(theme.Palette!.Red, theme.Apply(new TerminalSpan("PAUSE", ConsoleColor.Red, ConsoleColor.Black)).ForegroundRgb);
+        }
+        var screen = new TerminalScreen(); var writes = 0;
+        void Write(int x, int y, TerminalSpan span) => writes++;
+        screen.Present([[normal]], 80, Write); writes = 0;
+        screen.Present([[Themes.All[1].Apply(normal)]], 80, Write); Equal(1, writes);
+        writes = 0; screen.Present([[Themes.All[1].Apply(normal)]], 80, Write); Equal(0, writes);
+        screen.Present([[normal]], 80, Write); Equal(1, writes);
+        Equal("\x1b[38;2;30;30;46;48;2;49;50;68m", TerminalColor.Escape(0x1e1e2e, 0x313244));
+        Equal(ConsoleColor.Red, TerminalColor.Nearest(0xff0000));
+    })),
     ("Failed archive commit preserves the uncompressed log", async () => {
         var directory = TempDirectory();
         try
