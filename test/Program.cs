@@ -6,6 +6,40 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Severity popup applies with Enter and cancels without changing the filter", () => Check(() => {
+        var picker = new SeverityPicker();
+        picker.Open(); picker.Handle(ConsoleKey.UpArrow);
+        Equal(7, picker.Selected); Equal(6, picker.Cursor);
+        picker.Handle(ConsoleKey.Escape); Equal(7, picker.Selected); Equal(false, picker.IsOpen);
+        picker.Open(); Equal(7, picker.Cursor);
+        picker.Handle(ConsoleKey.Home); picker.Handle(ConsoleKey.DownArrow);
+        picker.Handle(ConsoleKey.Enter); Equal(1, picker.Selected);
+        picker.Open(); picker.Handle(ConsoleKey.End); picker.Handle(ConsoleKey.F4);
+        Equal(1, picker.Selected); Equal(false, picker.IsOpen);
+    })),
+    ("Popup keeps background information and displays source details", () => Check(() => {
+        var frame = Enumerable.Range(0, 24).Select(i => new[] {
+            new TerminalSpan(TerminalView.Fit($"background {i}", 79), ConsoleColor.Gray, ConsoleColor.Black)
+        }).ToArray();
+        var top = frame[0]; var menu = frame[23];
+        PopupMenu.Overlay(frame, 79, "Quellen", "Absender-IP / Hostname / empfangen",
+            ["Alle Quellen  42", "192.0.2.10  router-a  30", "192.0.2.20  router-b  12"], 1, 0);
+        Equal(true, ReferenceEquals(top, frame[0])); Equal(true, ReferenceEquals(menu, frame[23]));
+        var text = string.Join('\n', frame.Select(row => string.Concat(row.Select(span => span.Text))));
+        Equal(true, text.Contains("192.0.2.10  router-a  30"));
+        Equal(true, text.Contains("192.0.2.20  router-b  12"));
+        Equal(true, frame.SelectMany(row => row).Any(span => span.Background == ConsoleColor.Cyan && span.Text.Contains("router-a")));
+        foreach (var row in frame) Equal(79, row.Sum(span => span.Text.Length));
+    })),
+    ("Column rules align through header, data and blank rows", () => Check(() => {
+        var table = new FieldTable();
+        var entry = Parse("<14>log_id=\"1\" action=\"allow\"");
+        table.Update([entry], 80);
+        var header = table.HeaderLine(); var row = table.Row(entry); var empty = table.EmptyLine(); var rule = table.RuleLine();
+        for (var i = 0; i < header.Length; i++)
+            if (header[i] == '│') { Equal('│', row[i]); Equal('│', empty[i]); Equal('┼', rule[i]); }
+        Equal("v.1.0.100", AppVersion.Format(new Version(1, 0, 100)));
+    })),
     ("Separate daily files per source in CSV and TXT, including IPv6", async () => {
         foreach (var format in new[] { LogFormat.Csv, LogFormat.Txt })
         {

@@ -73,6 +73,8 @@ public sealed class FieldTable
     }
 
     public string HeaderLine() => Join(Headers);
+    public string EmptyLine() => Join(Headers.Select(_ => "").ToArray());
+    public string RuleLine() => string.Join("─┼─", widths.Select(width => new string('─', width)));
     public string Row(SyslogEntry entry) => Join(Cells(entry));
-    private string Join(string[] cells) => string.Join(" | ", cells.Select((cell, i) => TerminalView.Fit(cell, widths[i])));
+    private string Join(string[] cells) => string.Join(" │ ", cells.Select((cell, i) => TerminalView.Fit(cell, widths[i])));
 }

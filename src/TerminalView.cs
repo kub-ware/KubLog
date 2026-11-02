@@ -10,7 +10,8 @@ public sealed class TerminalView(Options options)
     private long total;
     private bool paused, editing, help;
     private string filter = "", draft = "";
-    private int maxSeverity = 7;
+    private readonly SeverityPicker severity = new();
+    private int maxSeverity => severity.Selected;
     private int revision, renderedRevision = -1, lastWidth, lastHeight;
     private SyslogEntry[] frozen = [];
     private readonly LogViewport viewport = new();
@@ -42,6 +43,11 @@ public sealed class TerminalView(Options options)
             if (sources.Handle(key.Key)) { viewport.Reset(); table.ResetLayout(); }
             return true;
         }
+        if (severity.IsOpen)
+        {
+            if (severity.Handle(key.Key)) viewport.Reset();
+            return true;
+        }
         if (key.Key == ConsoleKey.F1) { help = !help; return true; }
         if (editing)
         {
@@ -69,7 +75,7 @@ public sealed class TerminalView(Options options)
                 break;
             case ConsoleKey.F7: editing = true; draft = filter; help = false; break;
             case ConsoleKey.F4:
-            case ConsoleKey.S: maxSeverity = (maxSeverity + 1) % 8; viewport.Reset(); break;
+            case ConsoleKey.S: severity.Open(); help = false; break;
             case ConsoleKey.F8:
             case ConsoleKey.C: lock (gate) { entries.Clear(); frozen = []; } viewport.Reset(); table.ResetLayout(); break;
             default: if (key.KeyChar == '/') { editing = true; draft = filter; } break;
@@ -90,29 +96,26 @@ public sealed class TerminalView(Options options)
         var matching = sourceSnapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
             Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
         table.Update(sourceSnapshot, width);
-        var logStart = table.Active ? 3 : 2;
+        var logStart = table.Active ? 4 : 2;
         var pageRows = Math.Max(0, height - logStart - 2);
         viewport.Update(matching, pageRows, width);
         var rows = new List<(string Text, ConsoleColor Color)>
         {
-            ($" KUBLOG | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
+            ($" KubLog {AppVersion.Current} | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
             ($" Quelle: {sources.SelectedSource ?? "Alle"} | Filter: {(filter.Length == 0 ? "*" : filter)} | {Syslog.Severities[maxSeverity]}+", ConsoleColor.Gray)
         };
-        if (table.Active && !help && !sources.IsOpen) rows.Add((table.HeaderLine(), ConsoleColor.Cyan));
-        if (sources.IsOpen)
+        if (table.Active && !help)
         {
-            sources.Resize(Math.Max(1, height - 5));
-            rows.Add((" QUELLEN AUSWAEHLEN | Absender-IP / Hostname / empfangen", ConsoleColor.Cyan));
-            foreach (var source in sources.Choices().Skip(sources.FirstRow).Take(Math.Max(0, height - 5)))
-                rows.Add(($" {source.Address ?? "Alle Quellen",-20} {source.Hostname,-24} {source.Count}", ConsoleColor.Gray));
+            rows.Add((table.HeaderLine(), ConsoleColor.Cyan));
+            rows.Add((table.RuleLine(), ConsoleColor.DarkCyan));
         }
-        else if (help)
+        if (help)
         {
             string[] helpRows = ["", " KubLog - Hilfe", "",
                 " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
                 " F3: Quelle waehlen. Enter anwenden, Escape abbrechen.",
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
-                " F4 / S: Schweregrad wechseln. F8 / C: Ansicht leeren.",
+                " F4 / S: Logstufen-Popup. F8 / C: Ansicht leeren.",
                 " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
                 " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
                 " F10 / Q / Strg+C: Beenden. F1: Hilfe ein-/ausblenden.", "",
@@ -131,19 +134,18 @@ public sealed class TerminalView(Options options)
         }
         var bodyHeight = Math.Max(0, height - 2);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
-        while (rows.Count < bodyHeight) rows.Add(("", ConsoleColor.Gray));
-        rows.Add((sources.IsOpen ? " Empfang und Protokollierung aller Quellen laufen weiter." : editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
+        while (rows.Count < bodyHeight) rows.Add((table.Active && !help ? table.EmptyLine() : "", ConsoleColor.Gray));
+        rows.Add((editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
         var frame = new TerminalSpan[height][];
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
-            var isLog = !help && !sources.IsOpen && y >= logStart && y - logStart < Math.Min(pageRows, matching.Length - viewport.FirstRow);
-            var isSource = sources.IsOpen && y >= 3 && y < height - 2;
-            var selected = (isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex) ||
-                (isSource && sources.FirstRow + y - 3 == sources.Cursor);
+            var isLog = !help && y >= logStart && y - logStart < Math.Min(pageRows, matching.Length - viewport.FirstRow);
+            var selected = isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex;
             var background = selected ? ConsoleColor.Gray : ConsoleColor.Black;
             var foreground = selected ? ConsoleColor.Black : rows[y].Color;
-            var isHeader = !help && !sources.IsOpen && table.Active && y == 2;
-            var text = Fit(rows[y].Text, width, isHeader || (isLog && table.Active) ? table.Offset : isLog ? viewport.HorizontalOffset : 0);
+            var isHeader = !help && table.Active && y == 2;
+            var isTable = !help && table.Active && y >= 2 && y < height - 2;
+            var text = Fit(rows[y].Text, width, isTable ? table.Offset : isLog ? viewport.HorizontalOffset : 0);
             frame[y] = [new TerminalSpan(text, foreground, background)];
             if (isHeader)
             {
@@ -161,6 +163,18 @@ public sealed class TerminalView(Options options)
             }
         }
         frame[height - 1] = Menu(width);
+        if (sources.IsOpen)
+        {
+            sources.Resize(PopupMenu.VisibleRows(height));
+            var choices = sources.Choices();
+            PopupMenu.Overlay(frame, width, "Quellen", "Absender-IP          Hostname                  Empfangen",
+                choices.Select(source => $" {source.Address ?? "Alle Quellen",-20} {source.Hostname,-24} {source.Count}").ToArray(),
+                sources.Cursor, sources.FirstRow);
+        }
+        if (severity.IsOpen)
+            PopupMenu.Overlay(frame, width, "Logstufe", "Gewaehlte Stufe und dringender; RAW bleibt sichtbar",
+                Syslog.Severities.Select((name, level) => $" {level}  {name,-8} {(level == 7 ? "Alle Logstufen" : "und dringender")}").ToArray(),
+                severity.Cursor, Math.Max(0, severity.Cursor - PopupMenu.VisibleRows(height) + 1), 60);
         screen.Present(frame, width);
         renderedRevision = currentRevision;
         lastWidth = width;
@@ -169,8 +183,8 @@ public sealed class TerminalView(Options options)
 
     private TerminalSpan[] Menu(int width)
     {
-        (string Key, string Label, string Short)[] actions = sources.IsOpen
-            ? [("↑↓", "Quelle", "Q"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
+        (string Key, string Label, string Short)[] actions = sources.IsOpen || severity.IsOpen
+            ? [("↑↓", sources.IsOpen ? "Quelle" : "Logstufe", "Wahl"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
             : editing
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
             : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("F2", paused ? "Weiter" : "Pause", "P"),
