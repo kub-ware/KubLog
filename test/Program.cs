@@ -1,11 +1,116 @@
 using System.Net;
 using System.Net.Sockets;
+using System.IO.Compression;
 using System.Text;
 using Microsoft.VisualBasic.FileIO;
 using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Failed archive commit preserves the uncompressed log", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory, "kublog-127.0.0.1-2026-11-02-000001.txt.gz"));
+            var entry = Parse("<14>" + new string('x', 300)) with { ReceivedAt = DateTimeOffset.Parse("2026-11-02T12:00:00Z") };
+            await using (var log = new FileLog(directory, LogFormat.Txt, new LogSettings(200)))
+            {
+                try { await log.WriteAsync(entry); throw new Exception("Expected archive failure"); }
+                catch (IOException) { }
+            }
+            Equal(LogOutput.Record(entry, LogFormat.Txt) + "\n",
+                await File.ReadAllTextAsync(Path.Combine(directory, "kublog-127.0.0.1-2026-11-02.txt")));
+            Equal(0, Directory.GetFiles(directory, "*.tmp").Length);
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
+    ("Size rotation compresses complete CSV records without loss across restarts", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            var settings = new LogSettings(800);
+            var time = DateTimeOffset.Parse("2026-11-02T12:00:00Z");
+            for (var run = 0; run < 2; run++)
+            {
+                await using var log = new FileLog(directory, LogFormat.Csv, settings);
+                for (var i = 0; i < 8; i++)
+                    await log.WriteAsync(Parse($"<14>event-{run * 8 + i:D2}, \"Grüße\"\n" + new string('x', 50)) with { Source = "192.0.2.1", ReceivedAt = time });
+                await log.WriteAsync(Parse("<14>other source") with { Source = "192.0.2.2", ReceivedAt = time });
+            }
+            var messages = new List<string>();
+            var archives = Directory.GetFiles(directory, "kublog-192.0.2.1-*.gz");
+            Equal(true, archives.Length > 1);
+            foreach (var file in archives.Append(Path.Combine(directory, "kublog-192.0.2.1-2026-11-02.csv")))
+            {
+                string text;
+                if (file.EndsWith(".gz", StringComparison.Ordinal))
+                {
+                    await using var input = File.OpenRead(file);
+                    await using var gzip = new GZipStream(input, CompressionMode.Decompress);
+                    using var reader = new StreamReader(gzip);
+                    text = await reader.ReadToEndAsync();
+                }
+                else text = await File.ReadAllTextAsync(file);
+                var rows = CsvRows(text); Equal("receivedAt", rows[0][0]);
+                messages.AddRange(rows.Skip(1).Select(row => row[9]));
+            }
+            Equal(16, messages.Count); Equal(16, messages.Distinct().Count());
+            Equal(false, messages.Any(message => message.Contains("other source")));
+            Equal(3, CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-192.0.2.2-2026-11-02.csv"))).Count);
+            Equal(0, Directory.GetFiles(directory, "*.tmp").Length);
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
+    ("TXT rotates oversized individual records and starts a new file", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            var entry = Parse("<14>Grüße " + new string('x', 300)) with { ReceivedAt = DateTimeOffset.Parse("2026-11-02T12:00:00Z") };
+            await using (var log = new FileLog(directory, LogFormat.Txt, new LogSettings(200))) await log.WriteAsync(entry);
+            var archive = Directory.GetFiles(directory, "*.txt.gz").Single();
+            await using var input = File.OpenRead(archive);
+            await using var gzip = new GZipStream(input, CompressionMode.Decompress);
+            using var reader = new StreamReader(gzip);
+            Equal(LogOutput.Record(entry, LogFormat.Txt) + "\n", await reader.ReadToEndAsync());
+            Equal(0L, new FileInfo(Directory.GetFiles(directory, "*.txt").Single()).Length);
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
+    ("Rotation settings default to 100 MB, persist, validate and cancel", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var settings = LogSettings.Load(directory); Equal(100_000_000L, settings.MaximumBytes);
+            var editor = new RotationEditor(settings); editor.Open();
+            editor.Handle(new ConsoleKeyInfo('1', ConsoleKey.D1, false, false, false));
+            editor.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+            Equal(false, editor.IsOpen); Equal(1_000_000L, settings.MaximumBytes);
+            Equal(1, LogSettings.Load(directory).Megabytes);
+            editor.Open(); editor.Handle(new ConsoleKeyInfo('2', ConsoleKey.D2, false, false, false));
+            editor.Handle(new ConsoleKeyInfo('\0', ConsoleKey.Escape, false, false, false)); Equal(1, settings.Megabytes);
+            editor.Open(); editor.Handle(new ConsoleKeyInfo('0', ConsoleKey.D0, false, false, false));
+            editor.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+            Equal(true, editor.IsOpen); Equal(true, editor.Error.Length > 0); Equal(1, settings.Megabytes);
+            Throws<ArgumentOutOfRangeException>(() => settings.ApplyMegabytes(0));
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
+    ("Lowering rotation limit applies to an already open log", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            var settings = new LogSettings();
+            await using (var log = new FileLog(directory, LogFormat.Txt, settings))
+            {
+                await log.WriteAsync(Parse("<14>" + new string('x', 600_000)));
+                settings.ApplyMegabytes(1);
+                await log.WriteAsync(Parse("<14>after limit change"));
+            }
+            Equal(1, Directory.GetFiles(directory, "*.gz").Length);
+            Equal(true, (await File.ReadAllTextAsync(Directory.GetFiles(directory, "*.txt").Single())).Contains("after limit change"));
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
     ("Home and End jump through the filtered list and restore live following", () => Check(() => {
         var entries = Enumerable.Range(0, 40).Select(i => Parse($"<14>row {i}")).ToArray();
         var view = new LogViewport(); view.Update(entries, 8, 80);

@@ -51,6 +51,7 @@ Die dunkelblaue Funktionstastenleiste steht wie bei Midnight Commander fest in d
 - `F3`: Quellenauswahl als Popup über der Protokollansicht öffnen. IP-Adresse, Hostname und Nachrichtenanzahl bleiben enthalten. Mit Hoch/Runter oder Bild auf/Bild ab einen Absender wählen, mit Enter anwenden, mit Escape abbrechen. „Alle Quellen“ zeigt wieder alle Absender an.
 - `F7` oder `/`: Suchfeld zwischen Kopfzeile und Tabellenüberschriften öffnen. Graue horizontale Linien begrenzen es oben und unten. Enter wendet den Filter an, Escape verwirft die Eingabe. Bei aktivem Filter bleibt das Suchfeld sichtbar; eine leere bestätigte Suche entfernt den Filter und blendet das Feld aus.
 - `F4` oder `S`: Popup zur Auswahl der Logstufe öffnen. Hoch/Runter wählt, Enter übernimmt, Escape verwirft die Änderung. Angezeigt werden die gewählte Stufe und dringendere Meldungen; unbekannte Schweregrade bleiben sichtbar.
+- `F5`: Log-Rotation einstellen. Neue Grenze in MB eingeben, mit Enter speichern oder mit Escape abbrechen. Standard: **100 MB**; erlaubt: 1 bis 100000 MB.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
 - `Links` / `Rechts`: Bei strukturierten Nachrichten zur vorherigen/nächsten Feldspalte wechseln; die aktive Spaltenüberschrift wird hervorgehoben und bei Bedarf ins Bild geschoben. Bei reinem Freitext horizontal um ein Zeichen verschieben.
@@ -84,6 +85,14 @@ Jede Nachricht wird vor der Liveanzeige geschrieben. CSV bewahrt im Feld `raw` d
 ```
 
 Unterstützt UDP-Syslog, RFC-3164-Header und RFC-5424-Version 1. Strukturierte RFC-5424-Daten bleiben zusammen mit dem Nachrichtentext erhalten. Noch kein TCP/TLS und keine automatische Löschung alter Protokolle. UDP garantiert keine Zustellung. Empfang und Dateiausgabe erfolgen nacheinander ohne unbegrenzte Anwendungswarteschlange; bei hoher Last kann der Socketpuffer überlaufen.
+
+## Größenrotation und Komprimierung
+
+Jede Quelldatei wird standardmäßig bei **100 MB** rotiert (1 MB = 1000000 Byte). Nachrichten bleiben vollständig: Würde die nächste Nachricht die Grenze überschreiten, wird vorher rotiert. Bei Erreichen der Grenze wird spätestens nach der aktuellen Nachricht archiviert und sofort eine neue aktive Datei angelegt. Ein einzelner übergroßer Datensatz wird nicht geteilt.
+
+Archive sind GZIP-Dateien mit fortlaufender Nummer, beispielsweise `kublog-192.0.2.10-2026-11-02-000001.csv.gz` oder `.txt.gz`. Die aktive Datei behält ihren bisherigen Namen. Auch über Neustarts werden bestehende Archive nicht überschrieben. CSV-Dateien und CSV-Archive enthalten jeweils ihre eigene Kopfzeile. Die ursprüngliche Datei wird erst entfernt, nachdem die Komprimierung vollständig abgeschlossen und das Archiv übernommen wurde. Bei Schreib- oder Komprimierungsfehlern meldet KubLog den Fehler und beendet den Empfänger.
+
+Mit **F5 → Logs** lässt sich die Grenze während des Betriebs ändern. Sie gilt für alle Quellen und wird unter `logs/kublog.settings.json` (bzw. im gewählten Protokollverzeichnis) gespeichert und beim nächsten Start geladen. Eine niedrigere Grenze wird je Quelle beim nächsten Schreibvorgang berücksichtigt. Empfang und Protokollierung sind von der ausgewählten Ansichtsquelle unabhängig.
 
 ## Testnachricht
 

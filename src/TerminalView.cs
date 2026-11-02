@@ -3,8 +3,17 @@ using System.Text;
 
 namespace KubLog;
 
-public sealed class TerminalView(Options options)
+public sealed class TerminalView
 {
+    private readonly Options options;
+    private readonly LogSettings logSettings;
+    private readonly RotationEditor rotation;
+    public TerminalView(Options options, LogSettings? settings = null)
+    {
+        this.options = options;
+        logSettings = settings ?? new LogSettings();
+        rotation = new RotationEditor(logSettings);
+    }
     private readonly object gate = new();
     private readonly Queue<SyslogEntry> entries = new();
     private long total;
@@ -40,6 +49,7 @@ public sealed class TerminalView(Options options)
         Interlocked.Increment(ref revision);
         if (key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control)) return false;
         if (key.Key == ConsoleKey.F10) return false;
+        if (rotation.IsOpen) { rotation.Handle(key); return true; }
         if (sources.IsOpen)
         {
             if (sources.Handle(key.Key)) { viewport.Reset(); table.ResetLayout(); }
@@ -73,6 +83,7 @@ public sealed class TerminalView(Options options)
             case ConsoleKey.End: if (!help) viewport.JumpToEnd(); break;
             case ConsoleKey.Q: return false;
             case ConsoleKey.F3: sources.Open(); help = false; break;
+            case ConsoleKey.F5: rotation.Open(); help = false; break;
             case ConsoleKey.Spacebar:
             case ConsoleKey.P:
                 lock (gate)
@@ -132,6 +143,7 @@ public sealed class TerminalView(Options options)
                 " F3: Quelle waehlen. Enter anwenden, Escape abbrechen.",
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Logstufen-Popup. F8 / C: Ansicht leeren.",
+                " F5: Loggroesse in MB und GZIP-Rotation einstellen.",
                 " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
                 " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
                 " Pos 1 / Ende: Erste bzw. letzte Nachricht anzeigen.",
@@ -193,6 +205,10 @@ public sealed class TerminalView(Options options)
             PopupMenu.Overlay(frame, width, "Logstufe", "Gewaehlte Stufe und dringender; RAW bleibt sichtbar",
                 Syslog.Severities.Select((name, level) => $" {level}  {name,-8} {(level == 7 ? "Alle Logstufen" : "und dringender")}").ToArray(),
                 severity.Cursor, Math.Max(0, severity.Cursor - PopupMenu.VisibleRows(height) + 1), 60);
+        if (rotation.IsOpen)
+            PopupMenu.Overlay(frame, width, "Log-Rotation", "Maximale Dateigroesse je Quelle (1 MB = 1000000 Byte)",
+                [$" Groesse: {rotation.Draft}_ MB", " Bei Erreichen: GZIP-Archiv und neue Logdatei.",
+                 " Gilt fuer alle Quellen; wird dauerhaft gespeichert.", rotation.Error.Length > 0 ? " " + rotation.Error : " Enter speichern, Escape abbrechen."], 0, 0, 70);
         for (var y = 0; y < frame.Length; y++) frame[y] = TerminalStyle.GrayLines(frame[y]);
         screen.Present(frame, width);
         renderedRevision = currentRevision;
@@ -203,12 +219,14 @@ public sealed class TerminalView(Options options)
 
     private TerminalSpan[] Menu(int width)
     {
-        (string Key, string Label, string Short)[] actions = sources.IsOpen || severity.IsOpen
+        (string Key, string Label, string Short)[] actions = rotation.IsOpen
+            ? [("0-9", "MB", "MB"), ("Enter", "Speichern", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
+            : sources.IsOpen || severity.IsOpen
             ? [("↑↓", sources.IsOpen ? "Quelle" : "Logstufe", "Wahl"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
             : editing
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
-            : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("Space", paused ? "Weiter" : "Pause", "P"),
-               ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
+            : [("F1", help ? "Zurueck" : "Hilfe", "?"), (width < 88 ? "Spc" : "Space", paused ? "Weiter" : "Pause", "P"),
+               ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F5", "Logs", "Logs"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
         var spans = new List<TerminalSpan>();
         for (var i = 0; i < actions.Length; i++)
         {

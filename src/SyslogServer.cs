@@ -20,9 +20,9 @@ public sealed class SyslogServer : IDisposable
     }
 
     public async Task RunAsync(string directory, Action<SyslogEntry> onEntry, CancellationToken cancellationToken,
-        LogFormat format = LogFormat.Csv)
+        LogFormat format = LogFormat.Csv, LogSettings? settings = null)
     {
-        await using var log = new FileLog(directory, format);
+        await using var log = new FileLog(directory, format, settings);
         while (!cancellationToken.IsCancellationRequested)
         {
             UdpReceiveResult packet;
