@@ -29,6 +29,7 @@ try {
         Start-Sleep -Milliseconds 200
         $files = @(Get-ChildItem -LiteralPath (Join-Path $testDirectory 'logs') -Filter "*.$Format" -ErrorAction SilentlyContinue)
         foreach ($file in $files) {
+            if (!$file.Name.StartsWith('kublog-127.0.0.1-')) { throw "Unexpected source log filename: $($file.Name)" }
             $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
             $reader = [IO.StreamReader]::new($stream)
             try { $content = $reader.ReadToEnd() }

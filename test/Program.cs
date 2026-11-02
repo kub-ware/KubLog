@@ -6,6 +6,49 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Separate daily files per source in CSV and TXT, including IPv6", async () => {
+        foreach (var format in new[] { LogFormat.Csv, LogFormat.Txt })
+        {
+            var directory = TempDirectory();
+            try
+            {
+                var time = DateTimeOffset.Parse("2026-11-02T23:59:59Z");
+                var first = Parse("<14>only-source-a") with { Source = "192.0.2.1", Hostname = "same-host", ReceivedAt = time };
+                var second = Parse("<14>only-source-b") with { Source = "2001:db8::1", Hostname = "same-host", ReceivedAt = time };
+                await using (var log = new FileLog(directory, format))
+                {
+                    await log.WriteAsync(first); await log.WriteAsync(second); await log.WriteAsync(first);
+                    await log.WriteAsync(second with { ReceivedAt = time.AddSeconds(1) });
+                }
+                var extension = format.ToString().ToLowerInvariant();
+                var a = await File.ReadAllTextAsync(Path.Combine(directory, $"kublog-192.0.2.1-2026-11-02.{extension}"));
+                var b = await File.ReadAllTextAsync(Path.Combine(directory, $"kublog-2001_db8__1-2026-11-02.{extension}"));
+                Equal(true, a.Contains("only-source-a")); Equal(false, a.Contains("only-source-b"));
+                Equal(true, b.Contains("only-source-b")); Equal(false, b.Contains("only-source-a"));
+                Equal(true, File.Exists(Path.Combine(directory, $"kublog-2001_db8__1-2026-11-03.{extension}")));
+                Equal(3, Directory.GetFiles(directory).Length);
+                if (format == LogFormat.Csv) { Equal(3, CsvRows(a).Count); Equal(2, CsvRows(b).Count); }
+                else { Equal(2, a.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length); }
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+    }),
+    ("Many sources reopen files without duplicate CSV headers", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            var first = Parse("<14>first") with { Source = "192.0.2.1", ReceivedAt = DateTimeOffset.Parse("2026-11-02T12:00:00Z") };
+            await using (var log = new FileLog(directory))
+            {
+                for (var i = 1; i <= 70; i++) await log.WriteAsync(first with { Source = $"192.0.2.{i}" });
+                await log.WriteAsync(first);
+            }
+            Equal(70, Directory.GetFiles(directory).Length);
+            var rows = CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-192.0.2.1-2026-11-02.csv")));
+            Equal(3, rows.Count); Equal("receivedAt", rows[0][0]); Equal("192.0.2.1", rows[2][1]);
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
     ("Incoming log updates do not repaint the selected column header or menu", () => Check(() => {
         var screen = new TerminalScreen();
         TerminalSpan[] header = [new("log_id", ConsoleColor.Black, ConsoleColor.Cyan),
@@ -168,11 +211,11 @@ var tests = new (string Name, Func<Task> Run)[]
                 await log.WriteAsync(first with { ReceivedAt = first.ReceivedAt.AddSeconds(1) });
             }
             await using (var log = new FileLog(directory)) await log.WriteAsync(first);
-            var rows = CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-2026-11-02.csv")));
+            var rows = CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-127.0.0.1-2026-11-02.csv")));
             Equal(3, rows.Count); Equal(11, rows[0].Length);
             Equal("receivedAt", rows[0][0]); Equal("raw", rows[0][10]);
             Equal(first.Raw, rows[1][10]); Equal(first.Message, rows[1][9]); Equal(first.Raw, rows[2][10]);
-            Equal(2, CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-2026-11-03.csv"))).Count);
+            Equal(2, CsvRows(await File.ReadAllTextAsync(Path.Combine(directory, "kublog-127.0.0.1-2026-11-03.csv"))).Count);
         }
         finally { Directory.Delete(directory, true); }
     }),
