@@ -73,7 +73,7 @@ public sealed class TerminalView(Options options)
             case ConsoleKey.End: if (!help) viewport.JumpToEnd(); break;
             case ConsoleKey.Q: return false;
             case ConsoleKey.F3: sources.Open(); help = false; break;
-            case ConsoleKey.F2:
+            case ConsoleKey.Spacebar:
             case ConsoleKey.P:
                 lock (gate)
                 {
@@ -128,7 +128,7 @@ public sealed class TerminalView(Options options)
         if (help)
         {
             string[] helpRows = ["", " KubLog - Hilfe", "",
-                " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
+                " Space / P: Pause/Weiter; Empfang und Dateien laufen weiter.",
                 " F3: Quelle waehlen. Enter anwenden, Escape abbrechen.",
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Logstufen-Popup. F8 / C: Ansicht leeren.",
@@ -207,7 +207,7 @@ public sealed class TerminalView(Options options)
             ? [("↑↓", sources.IsOpen ? "Quelle" : "Logstufe", "Wahl"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
             : editing
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
-            : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("F2", paused ? "Weiter" : "Pause", "P"),
+            : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("Space", paused ? "Weiter" : "Pause", "P"),
                ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
         var spans = new List<TerminalSpan>();
         for (var i = 0; i < actions.Length; i++)

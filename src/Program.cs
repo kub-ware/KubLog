@@ -12,7 +12,7 @@ internal static class Program
         Start: KubLog [--host 0.0.0.0] [--port 514] [--log-dir logs] [--format csv|txt] [--plain]
         Ausgabeformat: CSV (Standard) oder TXT, fuer Protokolldateien und --plain.
         UDP-Port 514 ist Standard. --host :: aktiviert IPv6 und IPv4 (Dual Stack).
-        Menueleiste: F1 Hilfe | F2 Pause | F3 Quelle | F4 Level | F7 Suche | F8 Leeren | F10 Ende
+        Menueleiste: F1 Hilfe | Space Pause | F3 Quelle | F4 Level | F7 Suche | F8 Leeren | F10 Ende
         F3: Absender-IP mit Hoch/Runter waehlen, Enter anwenden, Escape abbrechen.
         F4: Logstufen-Popup oeffnen; Enter uebernimmt, Escape verwirft die Auswahl.
         Alternativ: P Pause | / Filter | S Schweregrad | C Ansicht leeren | Q Beenden
