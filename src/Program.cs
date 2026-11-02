@@ -14,6 +14,7 @@ internal static class Program
         UDP-Port 514 ist Standard. --host :: aktiviert IPv6 und IPv4 (Dual Stack).
         Menueleiste unten: F1 Hilfe | F2 Pause | F7 Suche | F4 Level | F8 Leeren | F10 Ende
         Alternativ: P Pause | / Filter | S Schweregrad | C Ansicht leeren | Q Beenden
+        Pfeile: Zeile hoch/runter, Spalte links/rechts. Bild auf/ab: Eine Seite.
         Enter bestaetigt die Suche, Escape bricht sie ab. Strg+C beendet sauber.
         --plain: Datensaetze ohne TUI, automatisch bei umgeleiteter Ein-/Ausgabe.
         Unter Linux kann Port 514 CAP_NET_BIND_SERVICE erfordern (siehe README).

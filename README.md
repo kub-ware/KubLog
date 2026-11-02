@@ -52,6 +52,9 @@ Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der *
 - `F4` oder `S`: maximal angezeigten numerischen Schweregrad wechseln; unbekannte Schweregrade bleiben sichtbar.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
+- `Links` / `Rechts`: Protokollansicht um eine Spalte horizontal verschieben.
+- `Hoch` / `Runter`: Aktuelle Zeile um eine Zeile verschieben; am Fensterrand scrollt die Ansicht mit. Die aktuelle Zeile wird invertiert angezeigt.
+- `Bild auf` / `Bild ab`: Eine ganze Seite zurück/vor. Beim Blättern bleibt die Auswahl auch bei neuen Nachrichten erhalten. Sobald die letzte Zeile wieder erreicht wird, folgt die Ansicht neuen Nachrichten automatisch.
 
 Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 

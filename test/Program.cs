@@ -6,6 +6,39 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Scroll by row and page, preserve selection during live arrival and eviction", () => Check(() => {
+        var entries = Enumerable.Range(0, 30).Select(i => Parse($"<14>message {i}")).ToArray();
+        var viewport = new LogViewport();
+        viewport.Update(entries, 8, 80);
+        Equal(29, viewport.SelectedIndex); Equal(22, viewport.FirstRow);
+        viewport.Move(-1);
+        Equal(28, viewport.SelectedIndex); Equal(false, viewport.Following);
+        viewport.Page(-1);
+        Equal(20, viewport.SelectedIndex); Equal(14, viewport.FirstRow);
+        var extended = entries.Append(Parse("<14>new arrival")).ToArray();
+        viewport.Update(extended, 8, 80);
+        Equal(20, viewport.SelectedIndex); Equal(14, viewport.FirstRow);
+        viewport.Update(extended.Skip(1).ToArray(), 8, 80);
+        Equal(19, viewport.SelectedIndex); Equal(13, viewport.FirstRow);
+        viewport.Page(1);
+        Equal(27, viewport.SelectedIndex); Equal(21, viewport.FirstRow);
+        viewport.Move(100);
+        Equal(29, viewport.SelectedIndex); Equal(true, viewport.Following);
+        viewport.Update(extended, 8, 80);
+        Equal(30, viewport.SelectedIndex);
+    })),
+    ("Horizontal scroll bounds, empty results and terminal resize", () => Check(() => {
+        var viewport = new LogViewport();
+        viewport.Update([Parse("<14>" + new string('x', 200))], 10, 80);
+        viewport.ScrollHorizontal(1); Equal(1, viewport.HorizontalOffset);
+        viewport.ScrollHorizontal(-1); Equal(0, viewport.HorizontalOffset);
+        viewport.ScrollHorizontal(-100); Equal(0, viewport.HorizontalOffset);
+        viewport.ScrollHorizontal(10000); Equal(true, viewport.HorizontalOffset > 0);
+        viewport.Update([Parse("<14>short")], 20, 1000); Equal(0, viewport.HorizontalOffset);
+        viewport.Update([], 0, 1); viewport.Page(-1); viewport.Move(1);
+        Equal(-1, viewport.SelectedIndex); Equal(0, viewport.FirstRow);
+        Equal("ße t", TerminalView.Fit("Grüße test", 4, 3));
+    })),
     ("Default is IPv4 UDP 514", () => Check(() => {
         var options = Options.Parse([]);
         Equal(514, options.Port); Equal(IPAddress.Any, options.Host); Equal("logs", options.LogDirectory);

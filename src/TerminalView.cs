@@ -13,6 +13,7 @@ public sealed class TerminalView(Options options)
     private int maxSeverity = 7;
     private int revision, renderedRevision = -1, lastWidth, lastHeight;
     private SyslogEntry[] frozen = [];
+    private readonly LogViewport viewport = new();
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
 
@@ -36,13 +37,19 @@ public sealed class TerminalView(Options options)
         if (editing)
         {
             if (key.Key == ConsoleKey.Escape) editing = false;
-            else if (key.Key == ConsoleKey.Enter) { filter = draft; editing = false; }
+            else if (key.Key == ConsoleKey.Enter) { filter = draft; editing = false; viewport.Reset(); }
             else if (key.Key == ConsoleKey.Backspace) draft = draft.Length == 0 ? "" : draft[..^1];
             else if (!char.IsControl(key.KeyChar)) draft += key.KeyChar;
             return true;
         }
         switch (key.Key)
         {
+            case ConsoleKey.LeftArrow: if (!help) viewport.ScrollHorizontal(-1); break;
+            case ConsoleKey.RightArrow: if (!help) viewport.ScrollHorizontal(1); break;
+            case ConsoleKey.UpArrow: if (!help) viewport.Move(-1); break;
+            case ConsoleKey.DownArrow: if (!help) viewport.Move(1); break;
+            case ConsoleKey.PageUp: if (!help) viewport.Page(-1); break;
+            case ConsoleKey.PageDown: if (!help) viewport.Page(1); break;
             case ConsoleKey.Q: return false;
             case ConsoleKey.F2:
             case ConsoleKey.P:
@@ -50,9 +57,9 @@ public sealed class TerminalView(Options options)
                 break;
             case ConsoleKey.F7: editing = true; draft = filter; help = false; break;
             case ConsoleKey.F4:
-            case ConsoleKey.S: maxSeverity = (maxSeverity + 1) % 8; break;
+            case ConsoleKey.S: maxSeverity = (maxSeverity + 1) % 8; viewport.Reset(); break;
             case ConsoleKey.F8:
-            case ConsoleKey.C: lock (gate) { entries.Clear(); frozen = []; } break;
+            case ConsoleKey.C: lock (gate) { entries.Clear(); frozen = []; } viewport.Reset(); break;
             default: if (key.KeyChar == '/') { editing = true; draft = filter; } break;
         }
         return true;
@@ -67,6 +74,9 @@ public sealed class TerminalView(Options options)
         SyslogEntry[] snapshot;
         long count;
         lock (gate) { snapshot = paused ? frozen : entries.ToArray(); count = total; }
+        var matching = snapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
+            Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+        viewport.Update(matching, Math.Max(0, height - 4), width);
         var rows = new List<(string Text, ConsoleColor Color)>
         {
             ($" KUBLOG | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
@@ -78,6 +88,8 @@ public sealed class TerminalView(Options options)
                 " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Schweregrad wechseln. F8 / C: Ansicht leeren.",
+                " Pfeile: Zeile hoch/runter bzw. horizontal links/rechts.",
+                " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
                 " F10 / Q / Strg+C: Beenden. F1: Hilfe ein-/ausblenden.", "",
                 " Startoptionen:", " --host <IP>       Empfangsadresse (Standard 0.0.0.0)",
                 " --port <Port>     UDP-Port (Standard 514)",
@@ -88,21 +100,23 @@ public sealed class TerminalView(Options options)
         }
         else
         {
-            var visible = snapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
-                Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).TakeLast(Math.Max(0, height - 4));
+            var visible = matching.Skip(viewport.FirstRow).Take(Math.Max(0, height - 4));
             foreach (var entry in visible)
                 rows.Add((Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
         }
         var bodyHeight = Math.Max(0, height - 2);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add(("", ConsoleColor.Gray));
-        rows.Add((editing ? $" Suche: {draft}_" : $" {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory} | Puffer: {snapshot.Length}/2000", ConsoleColor.Gray));
+        rows.Add((editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {viewport.HorizontalOffset + 1} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
         Console.ResetColor();
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
             Console.SetCursorPosition(0, y);
-            Console.ForegroundColor = rows[y].Color;
-            Console.Write(Fit(rows[y].Text, width));
+            var isLog = !help && y >= 2 && y - 2 < Math.Min(height - 4, matching.Length - viewport.FirstRow);
+            var selected = isLog && viewport.FirstRow + y - 2 == viewport.SelectedIndex;
+            Console.BackgroundColor = selected ? ConsoleColor.Gray : ConsoleColor.Black;
+            Console.ForegroundColor = selected ? ConsoleColor.Black : rows[y].Color;
+            Console.Write(Fit(rows[y].Text, width, isLog ? viewport.HorizontalOffset : 0));
         }
         DrawMenu(width, height - 1);
         Console.ResetColor();
@@ -133,10 +147,11 @@ public sealed class TerminalView(Options options)
         }
     }
 
-    public static string Fit(string text, int width)
+    public static string Fit(string text, int width, int offset = 0)
     {
         var output = new StringBuilder();
         var used = 0;
+        var skipped = 0;
         foreach (var rune in Syslog.Safe(text).EnumerateRunes())
         {
             var category = Rune.GetUnicodeCategory(rune);
@@ -148,6 +163,7 @@ public sealed class TerminalView(Options options)
                 >= 0x2e80 and <= 0xa4cf or >= 0xac00 and <= 0xd7a3 or >= 0xf900 and <= 0xfaff or
                 >= 0xfe10 and <= 0xfe6f or >= 0xff01 and <= 0xff60 or >= 0xffe0 and <= 0xffe6 or >= 0x1f000;
             var value = wide ? "?" : rune.ToString();
+            if (skipped++ < offset) continue;
             if (used == width) break;
             output.Append(value);
             used++;
