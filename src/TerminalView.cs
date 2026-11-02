@@ -8,7 +8,7 @@ public sealed class TerminalView(Options options)
     private readonly object gate = new();
     private readonly Queue<SyslogEntry> entries = new();
     private long total;
-    private bool paused, editing;
+    private bool paused, editing, help;
     private string filter = "", draft = "";
     private int maxSeverity = 7;
     private int revision, renderedRevision = -1, lastWidth, lastHeight;
@@ -31,6 +31,8 @@ public sealed class TerminalView(Options options)
     {
         Interlocked.Increment(ref revision);
         if (key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control)) return false;
+        if (key.Key == ConsoleKey.F10) return false;
+        if (key.Key == ConsoleKey.F1) { help = !help; return true; }
         if (editing)
         {
             if (key.Key == ConsoleKey.Escape) editing = false;
@@ -42,10 +44,14 @@ public sealed class TerminalView(Options options)
         switch (key.Key)
         {
             case ConsoleKey.Q: return false;
+            case ConsoleKey.F2:
             case ConsoleKey.P:
                 lock (gate) { paused = !paused; if (paused) frozen = entries.ToArray(); }
                 break;
+            case ConsoleKey.F3: editing = true; draft = filter; help = false; break;
+            case ConsoleKey.F4:
             case ConsoleKey.S: maxSeverity = (maxSeverity + 1) % 8; break;
+            case ConsoleKey.F8:
             case ConsoleKey.C: lock (gate) { entries.Clear(); frozen = []; } break;
             default: if (key.KeyChar == '/') { editing = true; draft = filter; } break;
         }
@@ -55,7 +61,7 @@ public sealed class TerminalView(Options options)
     public void Render()
     {
         var width = Math.Max(1, Console.WindowWidth - 1);
-        var height = Math.Max(1, Console.WindowHeight - 1);
+        var height = Math.Max(1, Console.WindowHeight);
         var currentRevision = Volatile.Read(ref revision);
         if (currentRevision == renderedRevision && width == lastWidth && height == lastHeight) return;
         SyslogEntry[] snapshot;
@@ -64,25 +70,67 @@ public sealed class TerminalView(Options options)
         var rows = new List<(string Text, ConsoleColor Color)>
         {
             ($" KUBLOG | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
-            (" P Pause  / Suche  S Level  C Leeren  Q Ende", ConsoleColor.Gray),
             ($" Filter: {(filter.Length == 0 ? "*" : filter)} | {Syslog.Severities[maxSeverity]} und hoeher", ConsoleColor.Gray)
         };
-        var visible = snapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
-            Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).TakeLast(Math.Max(0, height - 5));
-        foreach (var entry in visible)
-            rows.Add((Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
-        while (rows.Count < height - 1) rows.Add(("", ConsoleColor.Gray));
+        if (help)
+        {
+            string[] helpRows = ["", " KubLog - Hilfe", "",
+                " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
+                " F3 / /: Textsuche. Enter anwenden, Escape abbrechen.",
+                " F4 / S: Schweregrad wechseln. F8 / C: Ansicht leeren.",
+                " F10 / Q / Strg+C: Beenden. F1: Hilfe ein-/ausblenden.", "",
+                " Startoptionen:", " --host <IP>       Empfangsadresse (Standard 0.0.0.0)",
+                " --port <Port>     UDP-Port (Standard 514)",
+                " --format csv|txt  Dateiformat (Standard CSV)",
+                " --log-dir <Pfad>  Protokollverzeichnis (Standard logs)",
+                " --plain           CSV/TXT-Ausgabe ohne TUI", " --help            Kommandozeilenhilfe"];
+            rows.AddRange(helpRows.Select(text => (text, ConsoleColor.Gray)));
+        }
+        else
+        {
+            var visible = snapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
+                Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).TakeLast(Math.Max(0, height - 4));
+            foreach (var entry in visible)
+                rows.Add((Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
+        }
+        var bodyHeight = Math.Max(0, height - 2);
+        if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
+        while (rows.Count < bodyHeight) rows.Add(("", ConsoleColor.Gray));
         rows.Add((editing ? $" Suche: {draft}_" : $" {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory} | Puffer: {snapshot.Length}/2000", ConsoleColor.Gray));
-        for (var y = 0; y < Math.Min(height, rows.Count); y++)
+        Console.ResetColor();
+        for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
             Console.SetCursorPosition(0, y);
             Console.ForegroundColor = rows[y].Color;
             Console.Write(Fit(rows[y].Text, width));
         }
+        DrawMenu(width, height - 1);
         Console.ResetColor();
         renderedRevision = currentRevision;
         lastWidth = width;
         lastHeight = height;
+    }
+
+    private void DrawMenu(int width, int row)
+    {
+        (string Key, string Label, string Short)[] actions = editing
+            ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
+            : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("F2", paused ? "Weiter" : "Pause", "P"),
+               ("F3", "Suche", "/"), ("F4", "Level", "S"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
+        Console.SetCursorPosition(0, row);
+        for (var i = 0; i < actions.Length; i++)
+        {
+            var cellWidth = width / actions.Length + (i < width % actions.Length ? 1 : 0);
+            var keyWidth = Math.Min(cellWidth, actions[i].Key.Length);
+            Console.BackgroundColor = ConsoleColor.Black;
+            Console.ForegroundColor = ConsoleColor.White;
+            Console.Write(Fit(actions[i].Key, keyWidth));
+            var labelWidth = cellWidth - keyWidth;
+            Console.BackgroundColor = ConsoleColor.Cyan;
+            Console.ForegroundColor = ConsoleColor.Black;
+            var label = actions[i].Label.Length + 1 <= labelWidth ? actions[i].Label : actions[i].Short;
+            Console.Write(Fit(" " + label, labelWidth));
+        }
     }
 
     public static string Fit(string text, int width)

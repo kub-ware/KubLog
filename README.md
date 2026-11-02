@@ -44,11 +44,14 @@ Bei Ausführung über das SDK Optionen hinter `--` übergeben, beispielsweise `d
 
 ## Bedienung
 
-- `P`: Anzeige pausieren/fortsetzen; Empfang und Protokollierung laufen weiter.
-- `/`: Textfilter eingeben, Enter anwenden, Escape abbrechen.
-- `S`: maximal angezeigten numerischen Schweregrad wechseln; unbekannte Schweregrade bleiben sichtbar.
-- `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
-- `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
+Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der **untersten Terminalzeile**. Status und Suche erscheinen direkt darüber. Die Leiste passt sich der Fensterbreite an; beim Suchen zeigt sie die verfügbaren Eingabeaktionen.
+
+- `F1`: Hilfe mit allen Tasten und Startoptionen ein-/ausblenden.
+- `F2` oder `P`: Anzeige pausieren/fortsetzen; Empfang und Protokollierung laufen weiter.
+- `F3` oder `/`: Textfilter eingeben, Enter anwenden, Escape abbrechen.
+- `F4` oder `S`: maximal angezeigten numerischen Schweregrad wechseln; unbekannte Schweregrade bleiben sichtbar.
+- `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
+- `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
 
 Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 
