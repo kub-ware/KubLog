@@ -48,7 +48,7 @@ public sealed class TerminalView(Options options)
             case ConsoleKey.P:
                 lock (gate) { paused = !paused; if (paused) frozen = entries.ToArray(); }
                 break;
-            case ConsoleKey.F3: editing = true; draft = filter; help = false; break;
+            case ConsoleKey.F7: editing = true; draft = filter; help = false; break;
             case ConsoleKey.F4:
             case ConsoleKey.S: maxSeverity = (maxSeverity + 1) % 8; break;
             case ConsoleKey.F8:
@@ -76,7 +76,7 @@ public sealed class TerminalView(Options options)
         {
             string[] helpRows = ["", " KubLog - Hilfe", "",
                 " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
-                " F3 / /: Textsuche. Enter anwenden, Escape abbrechen.",
+                " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Schweregrad wechseln. F8 / C: Ansicht leeren.",
                 " F10 / Q / Strg+C: Beenden. F1: Hilfe ein-/ausblenden.", "",
                 " Startoptionen:", " --host <IP>       Empfangsadresse (Standard 0.0.0.0)",
@@ -116,7 +116,7 @@ public sealed class TerminalView(Options options)
         (string Key, string Label, string Short)[] actions = editing
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
             : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("F2", paused ? "Weiter" : "Pause", "P"),
-               ("F3", "Suche", "/"), ("F4", "Level", "S"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
+               ("F7", "Suche", "/"), ("F4", "Level", "S"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
         Console.SetCursorPosition(0, row);
         for (var i = 0; i < actions.Length; i++)
         {

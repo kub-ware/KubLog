@@ -48,7 +48,7 @@ Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der *
 
 - `F1`: Hilfe mit allen Tasten und Startoptionen ein-/ausblenden.
 - `F2` oder `P`: Anzeige pausieren/fortsetzen; Empfang und Protokollierung laufen weiter.
-- `F3` oder `/`: Textfilter eingeben, Enter anwenden, Escape abbrechen.
+- `F7` oder `/`: Textfilter eingeben, Enter anwenden, Escape abbrechen.
 - `F4` oder `S`: maximal angezeigten numerischen Schweregrad wechseln; unbekannte Schweregrade bleiben sichtbar.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
