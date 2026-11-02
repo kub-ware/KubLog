@@ -16,6 +16,7 @@ public sealed class TerminalView(Options options)
     private readonly LogViewport viewport = new();
     private readonly FieldTable table = new();
     private readonly SourcePicker sources = new();
+    private readonly TerminalScreen screen = new();
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
 
@@ -38,7 +39,7 @@ public sealed class TerminalView(Options options)
         if (key.Key == ConsoleKey.F10) return false;
         if (sources.IsOpen)
         {
-            if (sources.Handle(key.Key)) viewport.Reset();
+            if (sources.Handle(key.Key)) { viewport.Reset(); table.ResetLayout(); }
             return true;
         }
         if (key.Key == ConsoleKey.F1) { help = !help; return true; }
@@ -70,7 +71,7 @@ public sealed class TerminalView(Options options)
             case ConsoleKey.F4:
             case ConsoleKey.S: maxSeverity = (maxSeverity + 1) % 8; viewport.Reset(); break;
             case ConsoleKey.F8:
-            case ConsoleKey.C: lock (gate) { entries.Clear(); frozen = []; } viewport.Reset(); break;
+            case ConsoleKey.C: lock (gate) { entries.Clear(); frozen = []; } viewport.Reset(); table.ResetLayout(); break;
             default: if (key.KeyChar == '/') { editing = true; draft = filter; } break;
         }
         return true;
@@ -132,39 +133,41 @@ public sealed class TerminalView(Options options)
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add(("", ConsoleColor.Gray));
         rows.Add((sources.IsOpen ? " Empfang und Protokollierung aller Quellen laufen weiter." : editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
-        Console.ResetColor();
+        var frame = new TerminalSpan[height][];
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
-            Console.SetCursorPosition(0, y);
             var isLog = !help && !sources.IsOpen && y >= logStart && y - logStart < Math.Min(pageRows, matching.Length - viewport.FirstRow);
             var isSource = sources.IsOpen && y >= 3 && y < height - 2;
             var selected = (isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex) ||
                 (isSource && sources.FirstRow + y - 3 == sources.Cursor);
-            Console.BackgroundColor = selected ? ConsoleColor.Gray : ConsoleColor.Black;
-            Console.ForegroundColor = selected ? ConsoleColor.Black : rows[y].Color;
+            var background = selected ? ConsoleColor.Gray : ConsoleColor.Black;
+            var foreground = selected ? ConsoleColor.Black : rows[y].Color;
             var isHeader = !help && !sources.IsOpen && table.Active && y == 2;
-            Console.Write(Fit(rows[y].Text, width, isHeader || (isLog && table.Active) ? table.Offset : isLog ? viewport.HorizontalOffset : 0));
+            var text = Fit(rows[y].Text, width, isHeader || (isLog && table.Active) ? table.Offset : isLog ? viewport.HorizontalOffset : 0);
+            frame[y] = [new TerminalSpan(text, foreground, background)];
             if (isHeader)
             {
                 var column = table.SelectedStart - table.Offset;
                 var length = Math.Min(table.SelectedWidth, width - column);
                 if (column >= 0 && length > 0)
                 {
-                    Console.SetCursorPosition(column, y);
-                    Console.BackgroundColor = ConsoleColor.Cyan;
-                    Console.ForegroundColor = ConsoleColor.Black;
-                    Console.Write(Fit(table.SelectedName, length));
+                    // Compose the selected header before writing, with no unselected pass.
+                    frame[y] = [
+                        new TerminalSpan(Fit(text, column), foreground, background),
+                        new TerminalSpan(Fit(table.SelectedName, length), ConsoleColor.Black, ConsoleColor.Cyan),
+                        new TerminalSpan(Fit(text, width - column - length, column + length), foreground, background)
+                    ];
                 }
             }
         }
-        DrawMenu(width, height - 1);
-        Console.ResetColor();
+        frame[height - 1] = Menu(width);
+        screen.Present(frame, width);
         renderedRevision = currentRevision;
         lastWidth = width;
         lastHeight = height;
     }
 
-    private void DrawMenu(int width, int row)
+    private TerminalSpan[] Menu(int width)
     {
         (string Key, string Label, string Short)[] actions = sources.IsOpen
             ? [("↑↓", "Quelle", "Q"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
@@ -172,20 +175,17 @@ public sealed class TerminalView(Options options)
             ? [("Enter", "Anwenden", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F1", "Hilfe", "?"), ("F10", "Ende", "Ende")]
             : [("F1", help ? "Zurueck" : "Hilfe", "?"), ("F2", paused ? "Weiter" : "Pause", "P"),
                ("F3", "Quelle", "Q"), ("F4", "Level", "S"), ("F7", "Suche", "/"), ("F8", "Leeren", "C"), ("F10", "Ende", "Q")];
-        Console.SetCursorPosition(0, row);
+        var spans = new List<TerminalSpan>();
         for (var i = 0; i < actions.Length; i++)
         {
             var cellWidth = width / actions.Length + (i < width % actions.Length ? 1 : 0);
             var keyWidth = Math.Min(cellWidth, actions[i].Key.Length);
-            Console.BackgroundColor = ConsoleColor.Black;
-            Console.ForegroundColor = ConsoleColor.White;
-            Console.Write(Fit(actions[i].Key, keyWidth));
+            spans.Add(new TerminalSpan(Fit(actions[i].Key, keyWidth), ConsoleColor.White, ConsoleColor.Black));
             var labelWidth = cellWidth - keyWidth;
-            Console.BackgroundColor = ConsoleColor.Cyan;
-            Console.ForegroundColor = ConsoleColor.Black;
             var label = actions[i].Label.Length + 1 <= labelWidth ? actions[i].Label : actions[i].Short;
-            Console.Write(Fit(" " + label, labelWidth));
+            spans.Add(new TerminalSpan(Fit(" " + label, labelWidth), ConsoleColor.Black, ConsoleColor.Cyan));
         }
+        return spans.ToArray();
     }
 
     public static string Fit(string text, int width, int offset = 0)

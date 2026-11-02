@@ -6,6 +6,36 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Incoming log updates do not repaint the selected column header or menu", () => Check(() => {
+        var screen = new TerminalScreen();
+        TerminalSpan[] header = [new("log_id", ConsoleColor.Black, ConsoleColor.Cyan),
+            new(" action", ConsoleColor.Cyan, ConsoleColor.Black)];
+        TerminalSpan[] menu = [new("F7 Suche", ConsoleColor.Black, ConsoleColor.Cyan)];
+        var writes = new List<(int Column, int Row, TerminalSpan Span)>();
+        void Write(int x, int y, TerminalSpan span) => writes.Add((x, y, span));
+        screen.Present([header, [new("old message", ConsoleColor.Green, ConsoleColor.Black)], menu], 80, Write);
+        Equal(1, writes.Count(write => write.Row == 0 && write.Column == 0));
+        Equal(ConsoleColor.Cyan, writes.First(write => write.Row == 0).Span.Background);
+        writes.Clear();
+        screen.Present([header, [new("new message", ConsoleColor.Green, ConsoleColor.Black)], menu], 80, Write);
+        Equal(1, writes.Count); Equal(1, writes[0].Row);
+        writes.Clear();
+        screen.Present([header, [new("new message", ConsoleColor.Green, ConsoleColor.Black)], menu], 80, Write);
+        Equal(0, writes.Count);
+        screen.Present([header, [new("new message", ConsoleColor.Green, ConsoleColor.Black)], menu], 60, Write);
+        Equal(true, writes.Any(write => write.Row == 0));
+    })),
+    ("Column position remains stable when long buffered messages expire", () => Check(() => {
+        var table = new FieldTable();
+        var longEntry = Parse("<14>log_id=\"123456789012345678901234567890\" action=\"allow\"");
+        var shortEntry = Parse("<14>log_id=\"1\" action=\"deny\"");
+        table.Update([longEntry, shortEntry], 80); table.Move(1);
+        var position = table.SelectedStart;
+        table.Update([shortEntry], 80);
+        Equal("action", table.SelectedName); Equal(position, table.SelectedStart);
+        table.ResetLayout(); table.Update([shortEntry], 80);
+        Equal(true, table.SelectedStart < position);
+    })),
     ("Source selection filters by sender IP and can return to all sources", () => Check(() => {
         var first = Parse("<14>log_id=\"1\"") with { Source = "192.0.2.1", Hostname = "router-a" };
         var second = Parse("<14>action=\"deny\"") with { Source = "192.0.2.2", Hostname = "router-a" };
