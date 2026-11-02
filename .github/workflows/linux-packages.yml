@@ -1,0 +1,63 @@
+name: Linux packages
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to package
+        required: true
+        default: v.1.0.17
+permissions:
+  contents: write
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: tools
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+          path: app
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Install package builders
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Build DEB and RPM
+        run: bash tools/packaging/build-linux.sh app "$GITHUB_WORKSPACE/packages"
+      - name: Verify metadata and DEB installation
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v.}"
+          test "$(dpkg-deb -f packages/*.deb Version)" = "$version-1"
+          test "$(dpkg-deb -f packages/*.deb Architecture)" = amd64
+          test "$(rpm -qp --queryformat '%{VERSION}-%{RELEASE}' packages/*.rpm)" = "$version-1"
+          test "$(rpm -qp --queryformat '%{ARCH}' packages/*.rpm)" = x86_64
+          sudo apt-get install -y ./packages/*.deb
+          kublog --help | grep -F "KubLog $RELEASE_TAG"
+          sudo apt-get remove -y kublog
+          test ! -e /usr/bin/kublog
+      - name: Verify RPM installation on Fedora
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          docker run --rm -e RELEASE_TAG -v "$GITHUB_WORKSPACE/packages:/packages:ro" fedora:latest bash -euo pipefail -c '
+            dnf install -y /packages/*.rpm
+            kublog --help | grep -F "KubLog $RELEASE_TAG"
+            rpm -V kublog
+            dnf remove -y kublog
+            test ! -e /usr/bin/kublog
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KubLog-linux-packages
+          path: packages/
+      - name: Attach verified packages to existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release upload "$RELEASE_TAG" packages/*.deb packages/*.rpm packages/SHA256SUMS-linux-packages.txt

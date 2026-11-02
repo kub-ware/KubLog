@@ -29,6 +29,26 @@ sudo setcap 'cap_net_bind_service=+ep' ./KubLog
 
 Die Capability erlaubt ausschließlich das Binden niedriger Ports. Sie gilt für diese Binärdatei und muss nach Austausch/Download erneut gesetzt werden. Ein eventuell bereits laufender Syslog-Dienst wie rsyslog darf nicht dieselbe Adresse auf UDP 514 belegen. Syslog-Sender auf die IP-Adresse dieses Rechners und **UDP-Port 514** konfigurieren; eingehenden UDP-Verkehr in der Firewall gezielt erlauben. KubLog ändert keine Firewall- oder Systemberechtigungen selbstständig.
 
+## Linux-Pakete (DEB / RPM)
+
+Im GitHub-Release stehen zusätzlich selbstständig lauffähige x64-Pakete bereit:
+
+```sh
+# Debian / Ubuntu:
+sudo apt install ./kublog_1.0.17-1_amd64.deb
+# Fedora / RHEL-kompatible Systeme mit passenden Laufzeitbibliotheken:
+sudo dnf install ./kublog-1.0.17-1.x86_64.rpm
+kublog
+# Aufnahme ohne TUI:
+kublog -d
+```
+
+Die Pakete installieren die Anwendung als `/usr/bin/kublog`, die Anleitung unter `/usr/share/doc/kublog` und das Icon unter `/usr/share/pixmaps`. Die .NET-Laufzeit ist enthalten; native Systembibliotheken werden als Paketabhängigkeiten installiert. Es wird kein Dienst eingerichtet oder automatisch gestartet. Einstellungen und Logdateien bleiben wie bisher benutzerbezogen. Falls UDP 514 erhöhte Rechte erfordert: `sudo setcap 'cap_net_bind_service=+ep' /usr/bin/kublog` (nach einem Upgrade erneut setzen).
+
+Entfernen: `sudo apt remove kublog` beziehungsweise `sudo dnf remove kublog`. Persönliche Einstellungen und Logs bleiben erhalten. Prüfsummen: `SHA256SUMS-linux-packages.txt` im Release. Die Pakete sind nicht signiert.
+
+Paketbau auf Linux mit .NET-10-SDK, `dpkg-deb` und `rpmbuild`: `bash packaging/build-linux.sh`. Der manuell startbare GitHub-Actions-Workflow **Linux packages** baut einen bestehenden Release-Tag, prüft DEB-Installation unter Ubuntu und RPM-Installation in Fedora einschließlich Start und Deinstallation und lädt erfolgreiche Pakete in das zugehörige Release. Die Anwendungsversion wird dabei nicht erhöht.
+
 ## Optionen
 
 ```sh
