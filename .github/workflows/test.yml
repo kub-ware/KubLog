@@ -1,14 +1,30 @@
-name: Test
+name: Build and test
 on: [push, pull_request]
 jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
-          node-version: 24
-      - run: npm test
+          dotnet-version: 10.0.x
+      - run: dotnet build KubLog.csproj -c Release
+      - run: dotnet run --project test/KubLog.Tests.csproj -c Release
+      - run: dotnet publish KubLog.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/${{ matrix.rid }}
+      - name: Allow binding UDP 514 on Linux
+        if: runner.os == 'Linux'
+        run: sudo setcap cap_net_bind_service=+ep dist/linux-x64/KubLog
+      - name: Verify published application on UDP 514
+        shell: pwsh
+        run: ./test/Published.ps1 -Executable ./dist/${{ matrix.rid }}/KubLog${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KubLog-${{ matrix.rid }}
+          path: dist/${{ matrix.rid }}/

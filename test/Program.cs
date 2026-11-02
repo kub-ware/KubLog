@@ -1,0 +1,130 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using KubLog;
+
+var tests = new (string Name, Func<Task> Run)[]
+{
+    ("Default is IPv4 UDP 514", () => Check(() => {
+        var options = Options.Parse([]);
+        Equal(514, options.Port); Equal(IPAddress.Any, options.Host); Equal("logs", options.LogDirectory);
+        var custom = Options.Parse(["--port", "5514", "--host", "::", "--plain", "--log-dir", "custom"]);
+        Equal(5514, custom.Port); Equal(IPAddress.IPv6Any, custom.Host); Equal(true, custom.Plain);
+    })),
+    ("Reject invalid arguments", () => Check(() => {
+        foreach (var args in new[] { new[] { "--port", "0" }, ["--port", "65536"], ["--port", "-1"],
+            ["--port", "abc"], ["--host", "invalid"], ["--port"], ["--unknown"], ["--log-dir", " "] })
+            Throws<ArgumentException>(() => Options.Parse(args));
+    })),
+    ("RFC3164 priority and headers", () => Check(() => {
+        var entry = Parse("<34>Oct 11 22:14:15 router sshd: login");
+        Equal(4, entry.Facility); Equal(2, entry.Severity);
+        Equal("router", entry.Hostname); Equal("sshd: login", entry.Message);
+        Equal("Oct 11 22:14:15", entry.Timestamp);
+    })),
+    ("RFC5424 structured data and UTF-8", () => Check(() => {
+        var entry = Parse("<165>1 2026-11-02T12:00:00Z router app 12 ID [meta x=\"a\"] Grüße");
+        Equal("app", entry.App); Equal(5, entry.Severity); Equal("12", entry.Procid);
+        Equal("ID", entry.Msgid); Equal("[meta x=\"a\"] Grüße", entry.Message);
+    })),
+    ("Raw input and priority boundaries", () => Check(() => {
+        foreach (var raw in new[] { "", "<999>bad", "<192>bad", "<x>bad", "plain\nmessage" })
+        { var entry = Parse(raw); Equal(null, entry.Severity); Equal(raw, entry.Raw); Equal(raw, entry.Message); }
+        Equal(0, Parse("<0>x").Severity); Equal(23, Parse("<191>x").Facility); Equal(7, Parse("<191>x").Severity);
+    })),
+    ("Control sequences removed only from display", () => Check(() => {
+        const string raw = "\x1b[2Jhello\n\x1b]0;title\a" + "world";
+        Equal("hello world", Syslog.Safe(raw)); Equal(raw, Parse(raw).Raw);
+        Equal("abc", Syslog.Safe("\x1b]8;;https://example.org\x1b\\abc\x1b]8;;\x1b\\"));
+    })),
+    ("Daily JSONL rotation and append", async () => {
+        var directory = TempDirectory();
+        try
+        {
+            var first = Parse("<14>Grüße\nsecond line") with { ReceivedAt = DateTimeOffset.Parse("2026-11-02T23:59:59Z") };
+            await using (var log = new JsonLog(directory)) {
+                await log.WriteAsync(first);
+                await log.WriteAsync(first with { ReceivedAt = first.ReceivedAt.AddSeconds(1) });
+            }
+            await using (var log = new JsonLog(directory)) await log.WriteAsync(first);
+            var rows = await File.ReadAllLinesAsync(Path.Combine(directory, "kublog-2026-11-02.jsonl"));
+            Equal(2, rows.Length);
+            using var saved = JsonDocument.Parse(rows[0]);
+            Equal(first.Raw, saved.RootElement.GetProperty("raw").GetString());
+            Equal(1, (await File.ReadAllLinesAsync(Path.Combine(directory, "kublog-2026-11-03.jsonl"))).Length);
+        }
+        finally { Directory.Delete(directory, true); }
+    }),
+    ("Real IPv4 UDP persisted before notification and clean cancellation", () => Receive(IPAddress.Loopback, IPAddress.Loopback)),
+    ("Real IPv6 UDP and dual-stack IPv4", async () => {
+        if (!Socket.OSSupportsIPv6) { Console.WriteLine("  IPv6 unavailable, skipped"); return; }
+        await Receive(IPAddress.IPv6Loopback, IPAddress.IPv6Loopback);
+        await Receive(IPAddress.IPv6Any, IPAddress.Loopback);
+    }),
+    ("Log write failures reach caller", async () => {
+        var directory = TempDirectory();
+        var blocker = Path.Combine(directory, "file");
+        await File.WriteAllTextAsync(blocker, "not a directory");
+        using var server = new SyslogServer(IPAddress.Loopback, 0);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var receive = server.RunAsync(blocker, _ => throw new Exception("Must not display unpersisted entry"), cancellation.Token);
+        using var client = new UdpClient(AddressFamily.InterNetwork);
+        try
+        {
+            await client.SendAsync(Encoding.UTF8.GetBytes("<14>disk error"), server.Endpoint);
+            try { await receive; throw new Exception("Expected file error"); }
+            catch (IOException) { }
+        }
+        finally { cancellation.Cancel(); Directory.Delete(directory, true); }
+    })
+};
+
+var failures = 0;
+foreach (var test in tests)
+{
+    try { await test.Run(); Console.WriteLine($"PASS {test.Name}"); }
+    catch (Exception error) { failures++; Console.Error.WriteLine($"FAIL {test.Name}: {error}"); }
+}
+Console.WriteLine($"{tests.Length - failures}/{tests.Length} passed");
+return failures == 0 ? 0 : 1;
+
+static SyslogEntry Parse(string raw) => Syslog.Parse(Encoding.UTF8.GetBytes(raw), "127.0.0.1");
+static Task Check(Action action) { action(); return Task.CompletedTask; }
+static void Equal<T>(T expected, T actual) {
+    if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected '{expected}', got '{actual}'");
+}
+static void Throws<T>(Action action) where T : Exception {
+    try { action(); } catch (T) { return; }
+    throw new Exception($"Expected {typeof(T).Name}");
+}
+static string TempDirectory() => Directory.CreateTempSubdirectory("kublog-test-").FullName;
+
+static async Task Receive(IPAddress host, IPAddress destination)
+{
+    var directory = TempDirectory();
+    using var server = new SyslogServer(host, 0);
+    using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+    var notified = new TaskCompletionSource<SyslogEntry>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var receive = server.RunAsync(directory, entry => {
+        try {
+            var file = Directory.GetFiles(directory, "*.jsonl").Single();
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            using var saved = JsonDocument.Parse(reader.ReadToEnd().Trim());
+            Equal(entry.Raw, saved.RootElement.GetProperty("raw").GetString());
+            notified.TrySetResult(entry);
+        } catch (Exception error) { notified.TrySetException(error); }
+    }, cancellation.Token);
+    using var client = new UdpClient(destination.AddressFamily);
+    try
+    {
+        const string raw = "<14>Nov  2 12:00:00 testhost demo: Grüße";
+        await client.SendAsync(Encoding.UTF8.GetBytes(raw), new IPEndPoint(destination, server.Endpoint.Port));
+        var entry = await notified.Task.WaitAsync(cancellation.Token);
+        Equal(raw, entry.Raw); Equal("testhost", entry.Hostname); Equal(6, entry.Severity);
+        cancellation.Cancel();
+        await receive.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+    finally { cancellation.Cancel(); await receive; Directory.Delete(directory, true); }
+}
