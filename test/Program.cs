@@ -6,6 +6,30 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Structured fields: empty values, spaces, quotes and unquoted values", () => Check(() => {
+        var fields = MessageFields.Parse("prefix log_id=\"\" action=\"allow\" msg=\"hello world\" path=\"C:\\\\logs\" quote=\"say \\\"yes\\\"\" count=42");
+        Equal("", fields["log_id"]); Equal("allow", fields["action"]);
+        Equal("hello world", fields["msg"]); Equal("C:\\logs", fields["path"]);
+        Equal("say \"yes\"", fields["quote"]); Equal("42", fields["count"]);
+        Equal(0, MessageFields.Parse("ordinary message without fields").Count);
+    })),
+    ("Dynamic columns align mixed schemas and keep selected column visible", () => Check(() => {
+        var first = Parse("<14>log_id=\"123\" action=\"allow\"");
+        var second = Parse("<14>log_id=\"\" srcip=\"192.0.2.10\"");
+        var table = new FieldTable();
+        table.Update([first, second, Parse("<14>plain message")], 40);
+        Equal(true, table.Active); Equal("log_id", table.SelectedName);
+        Equal("Zeit,Quelle,Level,log_id,action,srcip,Nachricht", string.Join(',', table.Headers));
+        Equal(true, table.Row(first).Contains("123"));
+        Equal(true, table.Row(second).Contains("192.0.2.10"));
+        table.Move(1); Equal("action", table.SelectedName);
+        Equal(true, table.SelectedStart >= table.Offset);
+        Equal(true, table.SelectedStart + table.SelectedWidth <= table.Offset + 40);
+        table.Update([first, second, Parse("<14>new_field=\"new\"")], 40);
+        Equal("action", table.SelectedName);
+        table.Move(-100); Equal("Zeit", table.SelectedName); Equal(0, table.Offset);
+        table.Update([], 40); Equal(false, table.Active);
+    })),
     ("Scroll by row and page, preserve selection during live arrival and eviction", () => Check(() => {
         var entries = Enumerable.Range(0, 30).Select(i => Parse($"<14>message {i}")).ToArray();
         var viewport = new LogViewport();

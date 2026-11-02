@@ -14,6 +14,7 @@ public sealed class TerminalView(Options options)
     private int revision, renderedRevision = -1, lastWidth, lastHeight;
     private SyslogEntry[] frozen = [];
     private readonly LogViewport viewport = new();
+    private readonly FieldTable table = new();
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
 
@@ -44,8 +45,10 @@ public sealed class TerminalView(Options options)
         }
         switch (key.Key)
         {
-            case ConsoleKey.LeftArrow: if (!help) viewport.ScrollHorizontal(-1); break;
-            case ConsoleKey.RightArrow: if (!help) viewport.ScrollHorizontal(1); break;
+            case ConsoleKey.LeftArrow:
+                if (!help) { if (table.Active) table.Move(-1); else viewport.ScrollHorizontal(-1); } break;
+            case ConsoleKey.RightArrow:
+                if (!help) { if (table.Active) table.Move(1); else viewport.ScrollHorizontal(1); } break;
             case ConsoleKey.UpArrow: if (!help) viewport.Move(-1); break;
             case ConsoleKey.DownArrow: if (!help) viewport.Move(1); break;
             case ConsoleKey.PageUp: if (!help) viewport.Page(-1); break;
@@ -76,19 +79,23 @@ public sealed class TerminalView(Options options)
         lock (gate) { snapshot = paused ? frozen : entries.ToArray(); count = total; }
         var matching = snapshot.Where(e => (e.Severity is null || e.Severity <= maxSeverity) &&
             Syslog.Line(e).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
-        viewport.Update(matching, Math.Max(0, height - 4), width);
+        table.Update(snapshot, width);
+        var logStart = table.Active ? 3 : 2;
+        var pageRows = Math.Max(0, height - logStart - 2);
+        viewport.Update(matching, pageRows, width);
         var rows = new List<(string Text, ConsoleColor Color)>
         {
             ($" KUBLOG | UDP {options.Host}:{options.Port} | {count} empfangen | {(paused ? "PAUSE" : "LIVE")}", ConsoleColor.Cyan),
             ($" Filter: {(filter.Length == 0 ? "*" : filter)} | {Syslog.Severities[maxSeverity]} und hoeher", ConsoleColor.Gray)
         };
+        if (table.Active && !help) rows.Add((table.HeaderLine(), ConsoleColor.Cyan));
         if (help)
         {
             string[] helpRows = ["", " KubLog - Hilfe", "",
                 " F2 / P: Anzeige pausieren; Empfang und Dateien laufen weiter.",
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Schweregrad wechseln. F8 / C: Ansicht leeren.",
-                " Pfeile: Zeile hoch/runter bzw. horizontal links/rechts.",
+                " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
                 " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
                 " F10 / Q / Strg+C: Beenden. F1: Hilfe ein-/ausblenden.", "",
                 " Startoptionen:", " --host <IP>       Empfangsadresse (Standard 0.0.0.0)",
@@ -100,23 +107,36 @@ public sealed class TerminalView(Options options)
         }
         else
         {
-            var visible = matching.Skip(viewport.FirstRow).Take(Math.Max(0, height - 4));
+            var visible = matching.Skip(viewport.FirstRow).Take(pageRows);
             foreach (var entry in visible)
-                rows.Add((Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
+                rows.Add((table.Active ? table.Row(entry) : Syslog.Line(entry), entry.Severity is int s ? Colors[s] : ConsoleColor.Gray));
         }
         var bodyHeight = Math.Max(0, height - 2);
         if (rows.Count > bodyHeight) rows.RemoveRange(bodyHeight, rows.Count - bodyHeight);
         while (rows.Count < bodyHeight) rows.Add(("", ConsoleColor.Gray));
-        rows.Add((editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {viewport.HorizontalOffset + 1} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
+        rows.Add((editing ? $" Suche: {draft}_" : $" Zeile {viewport.SelectedIndex + 1}/{matching.Length} | Spalte {(table.Active ? table.SelectedName : (viewport.HorizontalOffset + 1).ToString())} | {(viewport.Following ? "Folgen" : "Blaettern")} | {options.Format.ToString().ToUpperInvariant()}: {options.LogDirectory}", ConsoleColor.Gray));
         Console.ResetColor();
         for (var y = 0; y < Math.Min(height - 1, rows.Count); y++)
         {
             Console.SetCursorPosition(0, y);
-            var isLog = !help && y >= 2 && y - 2 < Math.Min(height - 4, matching.Length - viewport.FirstRow);
-            var selected = isLog && viewport.FirstRow + y - 2 == viewport.SelectedIndex;
+            var isLog = !help && y >= logStart && y - logStart < Math.Min(pageRows, matching.Length - viewport.FirstRow);
+            var selected = isLog && viewport.FirstRow + y - logStart == viewport.SelectedIndex;
             Console.BackgroundColor = selected ? ConsoleColor.Gray : ConsoleColor.Black;
             Console.ForegroundColor = selected ? ConsoleColor.Black : rows[y].Color;
-            Console.Write(Fit(rows[y].Text, width, isLog ? viewport.HorizontalOffset : 0));
+            var isHeader = !help && table.Active && y == 2;
+            Console.Write(Fit(rows[y].Text, width, isHeader || (isLog && table.Active) ? table.Offset : isLog ? viewport.HorizontalOffset : 0));
+            if (isHeader)
+            {
+                var column = table.SelectedStart - table.Offset;
+                var length = Math.Min(table.SelectedWidth, width - column);
+                if (column >= 0 && length > 0)
+                {
+                    Console.SetCursorPosition(column, y);
+                    Console.BackgroundColor = ConsoleColor.Cyan;
+                    Console.ForegroundColor = ConsoleColor.Black;
+                    Console.Write(Fit(table.SelectedName, length));
+                }
+            }
         }
         DrawMenu(width, height - 1);
         Console.ResetColor();

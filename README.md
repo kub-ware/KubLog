@@ -52,13 +52,15 @@ Die farbige Funktionstastenleiste steht wie bei Midnight Commander fest in der *
 - `F4` oder `S`: maximal angezeigten numerischen Schweregrad wechseln; unbekannte Schweregrade bleiben sichtbar.
 - `F8` oder `C`: Anzeigepuffer leeren; Dateien bleiben erhalten.
 - `F10`, `Q` oder Strg+C: Empfang beenden und laufenden Schreibvorgang abschließen.
-- `Links` / `Rechts`: Protokollansicht um eine Spalte horizontal verschieben.
+- `Links` / `Rechts`: Bei strukturierten Nachrichten zur vorherigen/nächsten Feldspalte wechseln; die aktive Spaltenüberschrift wird hervorgehoben und bei Bedarf ins Bild geschoben. Bei reinem Freitext horizontal um ein Zeichen verschieben.
 - `Hoch` / `Runter`: Aktuelle Zeile um eine Zeile verschieben; am Fensterrand scrollt die Ansicht mit. Die aktuelle Zeile wird invertiert angezeigt.
 - `Bild auf` / `Bild ab`: Eine ganze Seite zurück/vor. Beim Blättern bleibt die Auswahl auch bei neuen Nachrichten erhalten. Sobald die letzte Zeile wieder erreicht wird, folgt die Ansicht neuen Nachrichten automatisch.
 
 Die Ansicht enthält die letzten 2000 Nachrichten. Filter gelten nur für die Anzeige. Breite Zeichen (etwa CJK und Emoji) werden in der festen Terminalansicht durch `?` ersetzt; Originaltexte bleiben im Protokoll erhalten. `--plain` gibt Datensätze im gewählten CSV- oder TXT-Format aus, ebenso bei umgeleiteter Ein-/Ausgabe. Statusmeldungen gehen nach stderr. Bei direkter Terminalausgabe werden Steuerzeichen bereinigt; umgeleitete CSV-Ausgabe erhält den Originaltext. Unter Linux beendet auch SIGTERM den Empfänger sauber.
 
 ## Protokolle
+
+Nachrichten wie `log_id="123" action="allow" srcip="192.0.2.10"` werden in der TUI automatisch als Tabelle dargestellt: `Zeit`, `Quelle`, `Level`, die erkannten Feldnamen und `Nachricht`. Auch leere Werte wie `log_id=""`, Werte mit Leerzeichen und unquotierte Werte wie `count=42` werden erkannt. Unterschiedliche Nachrichten dürfen unterschiedliche Felder haben; fehlende Werte bleiben leer. Bis zu 64 Feldspalten aus dem aktuellen Anzeigepuffer werden zusammengeführt. Die Spaltenüberschrift bleibt beim vertikalen Blättern oben stehen. Die vollständige Nachricht bleibt in der letzten Spalte und in den CSV-/TXT-Dateien erhalten.
 
 Standard ist **CSV**: `logs/kublog-JJJJ-MM-TT.csv`. Mit `--format txt` schreibt KubLog stattdessen `logs/kublog-JJJJ-MM-TT.txt`. Der Tageswechsel erfolgt nach UTC. Vorhandene Dateien desselben Formats werden fortgeschrieben; vorhandene ältere JSONL-Protokolle bleiben erhalten.
 
