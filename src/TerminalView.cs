@@ -8,11 +8,13 @@ public sealed class TerminalView
     private readonly Options options;
     private readonly LogSettings logSettings;
     private readonly RotationEditor rotation;
+    private readonly ThemePicker themePicker;
     public TerminalView(Options options, LogSettings? settings = null)
     {
         this.options = options;
         logSettings = settings ?? new LogSettings();
         rotation = new RotationEditor(logSettings);
+        themePicker = new ThemePicker(logSettings);
     }
     private readonly object gate = new();
     private readonly Queue<SyslogEntry> entries = new();
@@ -29,7 +31,7 @@ public sealed class TerminalView
     private readonly FieldTable table = new();
     private readonly SourcePicker sources = new();
     private readonly TerminalScreen screen = new();
-    private int themeIndex;
+    private int themeIndex => Math.Max(0, Themes.IndexOf(logSettings.Theme));
     public string ThemeName => Themes.All[themeIndex].Name;
     private static readonly ConsoleColor[] Colors = [ConsoleColor.Red, ConsoleColor.Red, ConsoleColor.Red,
         ConsoleColor.DarkRed, ConsoleColor.Yellow, ConsoleColor.Cyan, ConsoleColor.Green, ConsoleColor.DarkGray];
@@ -51,7 +53,8 @@ public sealed class TerminalView
         Interlocked.Increment(ref revision);
         if (key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control)) return false;
         if (key.Key == ConsoleKey.F10) return false;
-        if (key.Key == ConsoleKey.T && !editing) { themeIndex = Themes.Next(themeIndex); return true; }
+        if (themePicker.IsOpen) { themePicker.Handle(key.Key); return true; }
+        if (key.Key == ConsoleKey.T && !editing) { themePicker.Open(); return true; }
         if (rotation.IsOpen) { rotation.Handle(key); return true; }
         if (sources.IsOpen)
         {
@@ -147,7 +150,7 @@ public sealed class TerminalView
                 " F7 / /: Textsuche. Enter anwenden, Escape abbrechen.",
                 " F4 / S: Logstufen-Popup. F8 / C: Ansicht leeren.",
                 " F5: Loggroesse in MB und GZIP-Rotation einstellen.",
-                " T: Theme wechseln (Standard und sechs weitere Paletten).",
+                " T: Theme-Popup oeffnen; Auswahl wird gespeichert.",
                 " Pfeile: Zeile hoch/runter, links/rechts zwischen Spalten.",
                 " Bild auf/ab: Eine Seite. Aktuelle Zeile ist invertiert.",
                 " Pos 1 / Ende: Erste bzw. letzte Nachricht anzeigen.",
@@ -213,6 +216,13 @@ public sealed class TerminalView
             PopupMenu.Overlay(frame, width, "Log-Rotation", "Maximale Dateigroesse je Quelle (1 MB = 1000000 Byte)",
                 [$" Groesse: {rotation.Draft}_ MB", " Bei Erreichen: GZIP-Archiv und neue Logdatei.",
                  " Gilt fuer alle Quellen; wird dauerhaft gespeichert.", rotation.Error.Length > 0 ? " " + rotation.Error : " Enter speichern, Escape abbrechen."], 0, 0, 70);
+        if (themePicker.IsOpen)
+        {
+            themePicker.Resize(PopupMenu.VisibleRows(height));
+            PopupMenu.Overlay(frame, width, "Themes", themePicker.Error.Length > 0 ? themePicker.Error : "Enter: uebernehmen und speichern; Escape: abbrechen",
+                Themes.All.Select(theme => $" {theme.Name}{(theme.Name == ThemeName ? "  [aktiv]" : "")}").ToArray(),
+                themePicker.Cursor, themePicker.FirstRow, 62);
+        }
         for (var y = 0; y < frame.Length; y++)
             frame[y] = TerminalStyle.GrayLines(frame[y]).Select(Themes.All[themeIndex].Apply).ToArray();
         screen.Present(frame, width);
@@ -224,7 +234,9 @@ public sealed class TerminalView
 
     private TerminalSpan[] Menu(int width)
     {
-        (string Key, string Label, string Short)[] actions = rotation.IsOpen
+        (string Key, string Label, string Short)[] actions = themePicker.IsOpen
+            ? [("↑↓", "Theme", "Wahl"), ("Enter", "Speichern", "OK"), ("Esc", "Abbrechen", "Abbr."), ("F10", "Ende", "Q")]
+            : rotation.IsOpen
             ? [("0-9", "MB", "MB"), ("Enter", "Speichern", "OK"), ("Esc", "Abbrechen", "Abbr."), ("T", "Themes", "T"), ("F10", "Ende", "Q")]
             : sources.IsOpen || severity.IsOpen
             ? [("↑↓", sources.IsOpen ? "Quelle" : "Logstufe", "Wahl"), ("PgUp/Dn", "Seite", "S"), ("Enter", "Auswaehlen", "OK"), ("Esc", "Abbrechen", "Abbr."), ("T", "Themes", "T"), ("F10", "Ende", "Q")]

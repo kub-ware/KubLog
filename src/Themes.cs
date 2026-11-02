@@ -47,5 +47,10 @@ public static class Themes
         new("Gruvbox", new(0x282828, 0xebdbb2, 0x928374, 0x3c3836, 0x504945,
             0xfb4934, 0xb8bb26, 0xfabd2f, 0x8ec07c, 0xd3869b))
     });
-    public static int Next(int current) => (current + 1) % All.Count;
+    public static int IndexOf(string? name)
+    {
+        for (var i = 0; i < All.Count; i++)
+            if (string.Equals(name, All[i].Name, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
 }

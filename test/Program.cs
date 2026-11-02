@@ -7,7 +7,7 @@ using KubLog;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
-    ("Themes cycle through six palettes and return to the unchanged Standard", () => Check(() => {
+    ("Theme popup applies choices with Enter and preserves Standard colors", () => Check(() => {
         Equal(7, Themes.All.Count); Equal("Standard", Themes.All[0].Name);
         var original = new TerminalSpan("Default colors", ConsoleColor.White, ConsoleColor.DarkBlue);
         Equal(original, Themes.All[0].Apply(original));
@@ -15,14 +15,88 @@ var tests = new (string Name, Func<Task> Run)[]
         for (var i = 1; i < Themes.All.Count; i++)
         {
             view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false));
+            Equal(Themes.All[i - 1].Name, view.ThemeName);
+            view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false));
+            view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
             Equal(Themes.All[i].Name, view.ThemeName);
             var themed = Themes.All[i].Apply(original);
             Equal(original.Text, themed.Text); Equal(true, themed.ForegroundRgb.HasValue);
             Equal(true, themed.BackgroundRgb.HasValue);
         }
-        view.Handle(new ConsoleKeyInfo('T', ConsoleKey.T, true, false, false)); Equal("Standard", view.ThemeName);
+        view.Handle(new ConsoleKeyInfo('T', ConsoleKey.T, true, false, false));
+        view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.Home, false, false, false));
+        view.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)); Equal("Standard", view.ThemeName);
         view.Handle(new ConsoleKeyInfo('\0', ConsoleKey.F7, false, false, false));
         view.Handle(new ConsoleKeyInfo('t', ConsoleKey.T, false, false, false)); Equal("Standard", view.ThemeName);
+    })),
+    ("YAML settings preserve theme and rotation size across changes and restart", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var settings = LogSettings.Load(directory);
+            settings.SaveMegabytes(250); settings.SaveTheme("Dracula");
+            var path = Path.Combine(directory, "kublog.settings.yaml");
+            var yaml = File.ReadAllText(path);
+            Equal(true, yaml.Contains("maxLogMegabytes: 250")); Equal(true, yaml.Contains("theme: Dracula"));
+            Equal(false, File.Exists(Path.Combine(directory, "kublog.settings.json")));
+            var restarted = LogSettings.Load(directory);
+            Equal(250, restarted.Megabytes); Equal("Dracula", new TerminalView(Options.Parse([]), restarted).ThemeName);
+            restarted.SaveMegabytes(50); Equal("Dracula", LogSettings.Load(directory).Theme);
+            restarted.SaveTheme("Rosé Pine");
+            Equal(50, LogSettings.Load(directory).Megabytes); Equal("Rosé Pine", LogSettings.Load(directory).Theme);
+            File.WriteAllText(path, "# manually edited YAML\nmaxLogMegabytes: 75\ntheme: 'Tokyo Night' # preferred palette\n");
+            Equal("Tokyo Night", LogSettings.Load(directory).Theme); Equal(75, LogSettings.Load(directory).Megabytes);
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
+    ("Legacy JSON migrates once and YAML takes precedence", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var legacy = Path.Combine(directory, "kublog.settings.json");
+            File.WriteAllText(legacy, "{\"maxLogMegabytes\": 250}");
+            var settings = LogSettings.Load(directory);
+            Equal(250, settings.Megabytes); Equal("Standard", settings.Theme);
+            Equal(true, File.Exists(Path.Combine(directory, "kublog.settings.yaml")));
+            Equal(true, File.Exists(legacy));
+            settings.SaveTheme("Gruvbox");
+            File.WriteAllText(legacy, "{\"maxLogMegabytes\": 999}");
+            Equal(250, LogSettings.Load(directory).Megabytes); Equal("Gruvbox", LogSettings.Load(directory).Theme);
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
+    ("Theme popup cancels without saving, pages, and reports write errors", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var settings = LogSettings.Load(directory); var picker = new ThemePicker(settings);
+            picker.Open(); picker.Resize(3); picker.Handle(ConsoleKey.End);
+            Equal(6, picker.Cursor); Equal(4, picker.FirstRow);
+            picker.Handle(ConsoleKey.Escape); Equal("Standard", settings.Theme);
+            Equal(false, File.Exists(Path.Combine(directory, "kublog.settings.yaml")));
+            picker.Open(); picker.Handle(ConsoleKey.DownArrow); picker.Handle(ConsoleKey.Enter);
+            Equal("Catppuccin Mocha", LogSettings.Load(directory).Theme);
+            picker.Open(); Equal(1, picker.Cursor); picker.Handle(ConsoleKey.T); Equal(false, picker.IsOpen);
+            File.Delete(Path.Combine(directory, "kublog.settings.yaml"));
+            Directory.CreateDirectory(Path.Combine(directory, "kublog.settings.yaml"));
+            picker.Open(); picker.Handle(ConsoleKey.DownArrow); picker.Handle(ConsoleKey.Enter);
+            Equal(true, picker.IsOpen); Equal(true, picker.Error.Length > 0); Equal("Catppuccin Mocha", settings.Theme);
+        }
+        finally { Directory.Delete(directory, true); }
+    })),
+    ("Invalid YAML settings are rejected without overwriting them", () => Check(() => {
+        var directory = TempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "kublog.settings.yaml");
+            foreach (var invalid in new[] { "theme: [broken", "maxLogMegabytes: 0\n", "theme: Unknown\n", "theme: Dracula\ntheme: Gruvbox\n" })
+            {
+                File.WriteAllText(path, invalid);
+                Throws<InvalidDataException>(() => LogSettings.Load(directory));
+                Equal(invalid, File.ReadAllText(path));
+            }
+        }
+        finally { Directory.Delete(directory, true); }
     })),
     ("Each theme keeps selected rows distinct and theme changes repaint cached rows", () => Check(() => {
         var normal = new TerminalSpan("text", ConsoleColor.White, ConsoleColor.Black);
